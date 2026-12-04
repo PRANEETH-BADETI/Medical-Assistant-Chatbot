@@ -1,0 +1,14 @@
+**
+!alembic.ini
+!server/
+!server/__init__.py
+!server/main.py
+!server/celery_app.py
+!server/foundation/
+!server/foundation/*.py
+!server/migrations/
+!server/migrations/*.py
+!server/migrations/versions/
+!server/migrations/versions/*.py
+!server/requirements.txt
+!server/requirements-worker.txt

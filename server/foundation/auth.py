@@ -1,0 +1,177 @@
+import hashlib
+import hmac
+import secrets
+import smtplib
+from email.message import EmailMessage
+from time import time
+from typing import Annotated
+from uuid import uuid4
+
+from fastapi import APIRouter, Depends, HTTPException, Request, Response
+from fastapi.security import OAuth2PasswordRequestForm
+from jose import jwt
+from pydantic import BaseModel, EmailStr, Field
+from redis.exceptions import RedisError
+from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
+
+from .dependencies import CurrentAccount, Database
+from .models import Account, PatientProfile, SignupChallenge
+
+
+TOKEN_SECONDS = 1800
+OTP_SECONDS = 600
+router = APIRouter(prefix="/auth", tags=["accounts"])
+
+# INCR and EXPIRE execute together so an interrupted request cannot leave a permanent counter.
+COUNT_REQUEST = """
+local count = redis.call('INCR', KEYS[1])
+if count == 1 then redis.call('EXPIRE', KEYS[1], ARGV[1]) end
+return count
+"""
+
+
+def password_digest(password: str, salt: bytes) -> bytes:
+    return hashlib.scrypt(password.encode(), salt=salt, n=2**15, r=8, p=3, maxmem=64 * 1024**2)
+
+
+def hash_password(password: str) -> str:
+    salt = secrets.token_bytes(16)
+    return f"scrypt${salt.hex()}${password_digest(password, salt).hex()}"
+
+
+def password_matches(password: str, stored: str) -> bool:
+    _, salt, digest = stored.split("$")
+    return hmac.compare_digest(password_digest(password, bytes.fromhex(salt)).hex(), digest)
+
+
+def fingerprint(secret: str, purpose: str, value: str) -> str:
+    return hmac.new(secret.encode(), f"{purpose}:{value}".encode(), "sha256").hexdigest()
+
+
+def normalized_email(value: str) -> str:
+    email = value.strip().casefold()
+    if len(email) > 254:
+        raise HTTPException(422, "Invalid email address")
+    return email
+
+
+def rate_limit(request: Request, operation: str, email: str, email_limit: int) -> None:
+    state = request.app.state
+    address = request.client.host if request.client else "unknown"
+    limits = ((f"peer:{address}", 30), (f"email:{email}", email_limit))
+    try:
+        for identity, limit in limits:
+            key = fingerprint(state.settings.secret_key, f"rate:{operation}", identity)
+            if state.redis.eval(COUNT_REQUEST, 1, f"vitaai:rate:{key}", 60) > limit:
+                raise HTTPException(429, "Too many attempts", headers={"Retry-After": "60"})
+    except RedisError:
+        raise HTTPException(503, "Authentication temporarily unavailable") from None
+
+
+def deliver_code(settings, recipient: str, code: str) -> None:
+    message = EmailMessage()
+    message["From"] = settings.mail_from
+    message["To"] = recipient
+    message["Subject"] = "VitaAI verification code"
+    message.set_content(f"Your verification code is {code}. It expires in 10 minutes.")
+    with smtplib.SMTP(settings.smtp_host, settings.smtp_port, timeout=5) as smtp:
+        smtp.send_message(message)
+
+
+class Signup(BaseModel):
+    email: EmailStr
+    password: str = Field(min_length=12, max_length=256)
+
+
+class Verification(BaseModel):
+    email: EmailStr
+    otp: str = Field(pattern=r"^[0-9]{6}$")
+
+
+@router.post("/register", status_code=202)
+def register(payload: Signup, request: Request, db: Database):
+    email = normalized_email(payload.email)
+    rate_limit(request, "register", email, 1)
+    response = {"message": "Verification requested"}
+    if db.scalar(select(Account.id).where(Account.email == email)) is not None:
+        return response
+
+    settings = request.app.state.settings
+    nonce = uuid4()
+    code = f"{secrets.randbelow(1_000_000):06}"
+    challenge = SignupChallenge(
+        email=email,
+        nonce=nonce,
+        password_hash=hash_password(payload.password),
+        code_digest=fingerprint(settings.secret_key, "signup", f"{nonce}:{code}"),
+        expires_at=int(time()) + OTP_SECONDS,
+        failed_attempts=0,
+    )
+    try:
+        db.merge(challenge)
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        return response
+    try:
+        request.app.state.deliver_code(settings, email, code)
+    except (OSError, smtplib.SMTPException):
+        raise HTTPException(503, "Email delivery temporarily unavailable") from None
+    return response
+
+
+@router.post("/verify", status_code=204)
+def verify(payload: Verification, request: Request, db: Database):
+    email = normalized_email(payload.email)
+    rate_limit(request, "verify", email, 5)
+    challenge = db.scalar(
+        select(SignupChallenge).where(SignupChallenge.email == email).with_for_update()
+    )
+    if challenge is None or challenge.expires_at <= time() or challenge.failed_attempts >= 5:
+        raise HTTPException(400, "Invalid or expired verification code")
+    expected = fingerprint(
+        request.app.state.settings.secret_key, "signup", f"{challenge.nonce}:{payload.otp}"
+    )
+    if not hmac.compare_digest(expected, challenge.code_digest):
+        challenge.failed_attempts += 1
+        db.commit()
+        raise HTTPException(400, "Invalid or expired verification code")
+
+    account = Account(email=email, password_hash=challenge.password_hash)
+    try:
+        db.add(account)
+        db.flush()
+        db.add(PatientProfile(account_id=account.id))
+        db.delete(challenge)
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(400, "Invalid or expired verification code") from None
+    return Response(status_code=204)
+
+
+@router.post("/login")
+def login(form: Annotated[OAuth2PasswordRequestForm, Depends()], request: Request, db: Database):
+    if len(form.username) > 254 or len(form.password) > 256:
+        raise HTTPException(401, "Invalid credentials")
+    email = normalized_email(form.username)
+    rate_limit(request, "login", email, 8)
+    account = db.scalar(select(Account).where(Account.email == email))
+    stored = account.password_hash if account is not None else request.app.state.dummy_password
+    if not password_matches(form.password, stored) or account is None or not account.active:
+        raise HTTPException(401, "Invalid credentials", headers={"WWW-Authenticate": "Bearer"})
+
+    now = int(time())
+    token = jwt.encode(
+        {"sub": str(account.id), "iss": "vitaai", "aud": "vitaai-api",
+         "iat": now, "exp": now + TOKEN_SECONDS},
+        request.app.state.settings.secret_key,
+        algorithm="HS256",
+    )
+    return {"access_token": token, "token_type": "bearer"}
+
+
+@router.get("/me")
+def me(account: CurrentAccount):
+    return {"id": account.id, "email": account.email}

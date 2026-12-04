@@ -10,6 +10,10 @@ venv/
 
 # Sensitive data
 .env
+.env.*
+!.env.example
+.pytest_cache/
+/var/vitaai/
 .streamlit/
 
 # User-uploaded documents

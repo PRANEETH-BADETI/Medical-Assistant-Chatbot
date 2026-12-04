@@ -1,0 +1,79 @@
+name: vitaai
+
+x-backend: &backend
+  build: .
+
+x-runtime-env: &runtime-env
+  DATABASE_URL: postgresql+psycopg2://vitaai:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}@db:5432/vitaai
+  REDIS_URL: redis://redis:6379/0
+  STORAGE_ROOT: /var/lib/vitaai
+
+services:
+  db:
+    image: pgvector/pgvector:0.8.7-pg17-bookworm
+    environment:
+      POSTGRES_DB: vitaai
+      POSTGRES_USER: vitaai_owner
+      POSTGRES_PASSWORD: ${POSTGRES_ADMIN_PASSWORD:?Set POSTGRES_ADMIN_PASSWORD in .env}
+      VITAAI_DB_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+    volumes:
+      - postgres:/var/lib/postgresql/data
+      - ./server/migrations/bootstrap.sql:/docker-entrypoint-initdb.d/01-roles.sql:ro
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "vitaai_owner", "-d", "vitaai"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+  redis:
+    image: redis:7.4-alpine@sha256:7f7d30b7fdd09467bac58198a1f166dd69789d348d4fe859cccb20e0cf287fbe
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+  mailpit:
+    image: axllent/mailpit:v1.34.1
+    ports:
+      - "127.0.0.1:8025:8025"
+  migrate:
+    <<: *backend
+    environment:
+      DATABASE_URL: postgresql+psycopg2://vitaai_owner:${POSTGRES_ADMIN_PASSWORD:?Set POSTGRES_ADMIN_PASSWORD in .env}@db:5432/vitaai
+    command: ["python", "-m", "alembic", "upgrade", "head"]
+    depends_on:
+      db:
+        condition: service_healthy
+  api:
+    <<: *backend
+    environment:
+      <<: *runtime-env
+      SECRET_KEY: ${SECRET_KEY:?Set SECRET_KEY in .env}
+      CLIENT_ORIGIN: ${CLIENT_ORIGIN:-http://localhost:5173}
+      SMTP_HOST: mailpit
+      SMTP_PORT: "1025"
+    volumes:
+      - originals:/var/lib/vitaai
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
+      mailpit:
+        condition: service_started
+    ports:
+      - "127.0.0.1:8000:8000"
+  worker:
+    <<: *backend
+    environment: *runtime-env
+    volumes:
+      - originals:/var/lib/vitaai
+    command: ["python", "-m", "celery", "-A", "server.celery_app:celery", "worker", "--concurrency=2", "--loglevel=INFO"]
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
+
+volumes:
+  postgres:
+  originals:
