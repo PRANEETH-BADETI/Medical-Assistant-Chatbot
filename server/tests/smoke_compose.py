@@ -1,6 +1,7 @@
 """Verify the real loopback API and Mailpit using a new synthetic account."""
 
 import json
+import os
 import re
 import secrets
 from urllib.error import HTTPError
@@ -9,8 +10,8 @@ from urllib.request import ProxyHandler, Request, build_opener
 from uuid import uuid4
 
 
-API = "http://127.0.0.1:8000"
-INBOX = "http://127.0.0.1:8025"
+API = os.getenv("VITAAI_SMOKE_API", "http://127.0.0.1:8000")
+INBOX = os.getenv("VITAAI_SMOKE_INBOX", "http://127.0.0.1:8025")
 http = build_opener(ProxyHandler({}))
 
 

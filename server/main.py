@@ -11,7 +11,8 @@ from sqlalchemy import create_engine, event, text
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import sessionmaker
 
-from .foundation import auth, records
+from .foundation import auth, conversations, records
+from .foundation.answering import LocalModel
 from .foundation.settings import Settings
 from .foundation.storage import LocalStorage
 
@@ -40,6 +41,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         telemetry={"tracing": False, "metrics": False, "logs": False, "auto_configure": False},
     )
     app.state.settings = settings
+    app.state.assistant_model = (
+        LocalModel(settings.rag_model_url) if settings.rag_answer_model or settings.rag_embedding_model else None
+    )
     app.state.sessions = sessionmaker(engine)
     app.state.redis = redis
     app.state.storage = LocalStorage(settings.storage_root)
@@ -57,7 +61,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         except Exception as error:
             logger.error("Unhandled API error (%s)", type(error).__name__)
             response = JSONResponse({"detail": "Internal server error"}, status_code=500)
-        if request.url.path.startswith(("/auth/", "/documents", "/jobs/")):
+        if request.url.path.startswith(("/auth/", "/documents", "/jobs/", "/conversations")):
             response.headers["Cache-Control"] = "private, no-store"
         return response
 
@@ -84,4 +88,5 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     app.include_router(auth.router)
     app.include_router(records.router)
+    app.include_router(conversations.router)
     return app

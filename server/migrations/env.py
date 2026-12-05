@@ -3,6 +3,7 @@ import os
 from alembic import context
 from sqlalchemy import create_engine, pool
 
+from server.foundation.assistant_models import Vector
 from server.foundation.models import Base
 
 
@@ -16,6 +17,8 @@ def run():
 
     engine = create_engine(url, poolclass=pool.NullPool)
     with engine.connect() as connection:
+        if connection.dialect.name == "postgresql":
+            connection.dialect.ischema_names = {**connection.dialect.ischema_names, "vector": Vector}
         context.configure(connection=connection, target_metadata=Base.metadata)
         with context.begin_transaction():
             context.run_migrations()

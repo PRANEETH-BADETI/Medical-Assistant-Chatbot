@@ -6,6 +6,8 @@ from uuid import UUID, uuid4
 from sqlalchemy import select
 from sqlalchemy.orm import Session, sessionmaker
 
+from .assistant_models import DocumentChunk
+from .embeddings import page_passages, vector_literal
 from .extraction import Extraction, ExtractionError, extract_document
 from .models import Document, DocumentPage, LabResult, ProcessingJob
 from .storage import LocalStorage
@@ -71,6 +73,12 @@ def persist_extraction(db: Session, document: Document, result: Extraction) -> N
             text=page.text, method=page.method, uncertain=page.uncertain,
         ))
     db.flush()
+    for page in result.pages:
+        for position, passage in enumerate(page_passages(page.text)):
+            db.add(DocumentChunk(
+                page_id=page_ids[page.number], position=position, text=passage,
+                embedding=vector_literal(passage),
+            ))
     for number, source_text, values, uncertain in result.results:
         db.add(LabResult(
             page_id=page_ids[number], source_text=source_text,

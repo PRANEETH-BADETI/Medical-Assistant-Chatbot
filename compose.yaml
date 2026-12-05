@@ -34,7 +34,7 @@ services:
   mailpit:
     image: axllent/mailpit:v1.34.1
     ports:
-      - "127.0.0.1:8025:8025"
+      - "127.0.0.1:${VITAAI_MAIL_PORT:-8025}:8025"
   migrate:
     <<: *backend
     environment:
@@ -51,6 +51,9 @@ services:
       CLIENT_ORIGIN: ${CLIENT_ORIGIN:-http://localhost:5173}
       SMTP_HOST: mailpit
       SMTP_PORT: "1025"
+      RAG_MODEL_URL: ${RAG_MODEL_URL:-http://host.docker.internal:11434}
+      RAG_ANSWER_MODEL: ${RAG_ANSWER_MODEL:-}
+      RAG_EMBEDDING_MODEL: ${RAG_EMBEDDING_MODEL:-}
     volumes:
       - originals:/var/lib/vitaai
     depends_on:
@@ -61,7 +64,7 @@ services:
       mailpit:
         condition: service_started
     ports:
-      - "127.0.0.1:8000:8000"
+      - "127.0.0.1:${VITAAI_API_PORT:-8000}:8000"
   worker:
     <<: *backend
     environment: *runtime-env

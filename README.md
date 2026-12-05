@@ -1,6 +1,6 @@
 # VitaAI
 
-VitaAI is an educational medical-document assistant for synthetic data. The backend provides verified accounts, patient-owned document storage, background PDF and image processing, and reviewable laboratory results. Use synthetic addresses and documents in local development.
+VitaAI is an educational medical-document assistant for synthetic data. The backend provides verified accounts, patient-owned document storage, background PDF and image processing, reviewable laboratory results, and a cited assistant. Use synthetic addresses and documents in local development.
 
 ## Local backend
 
@@ -25,6 +25,21 @@ Register through `POST /auth/register` with an example.com address and a passwor
 4. Send a correction to `PATCH /documents/{id}/results/{result_id}` with the current `version`, `name`, `value`, optional `unit` and optional `reference`. The original extraction remains visible with its own uncertainty.
 5. Download the original using `GET /documents/{id}/download`. Use `DELETE /documents/{id}` to remove it and its jobs and extraction. The API hides the document immediately and returns 202 if the worker needs to finish cleanup.
 
+## Ask the assistant
+
+1. Authorize in Swagger and create a conversation with `POST /conversations`.
+2. Send a question to `POST /conversations/{conversation_id}/messages`. Try `{"question":"What is a CBC?","scope":"general"}` for a curated reference, or ask `What was my demo analyte value?` after uploading the synthetic report. Use `document_id` to select a specific report.
+3. Ask a follow-up in the same conversation, such as `What were its units?`. Responses include a status and citations with source links or exact report pages. Values under review include the original evidence and a review message.
+4. Read or delete a conversation through its routes. Deleting a report removes its evidence from prior assistant replies. Questions the user entered remain in the conversation until it is deleted.
+
+PostgreSQL runs keyword search and pgvector similarity search separately and the API combines the rankings. The default mode assembles replies from selected evidence and needs no model downloads. General knowledge comes from the versioned MedlinePlus summaries seeded in the migration. Private report text stays in patient-scoped tables.
+
+To evaluate an optional local Ollama model, download `all-minilm:22m` or `qwen2.5:0.5b-instruct` and set `RAG_EMBEDDING_MODEL` or `RAG_ANSWER_MODEL` in the local environment. Set `RAG_MODEL_URL` to a reachable local Ollama address. The Compose default points at `http://host.docker.internal:11434`. MiniLM reorders eligible evidence and Qwen selects citation IDs. The server verifies the IDs and constructs the response from the source. The benchmark command is:
+
+```sh
+python -m server.tests.benchmark_assistant --url http://127.0.0.1:11434 --embedding-model all-minilm:22m --answer-model qwen2.5:0.5b-instruct
+```
+
 ## Backend tests
 
 From the repository root on Windows:
@@ -35,7 +50,7 @@ server/.venv/Scripts/python.exe -m pip install -r server/requirements-dev.txt
 server/.venv/Scripts/python.exe -m pytest server/tests -q
 ```
 
-On macOS or Linux use `python3.12 -m venv server/.venv` and `server/.venv/bin/python`. The suite uses temporary SQLite databases, local fixture files, an in-process HTTP client, and mail and Redis test doubles. Native-PDF tests use Poppler when available. With the Compose stack running and `pdftoppm` installed locally, run `python -m server.tests.smoke_documents` to exercise the live path with generated text PDFs, scanned PDFs, PNGs, and JPEGs. The fixture generator and parser benchmark are in `server/tests/`.
+On macOS or Linux use `python3.12 -m venv server/.venv` and `server/.venv/bin/python`. The suite uses temporary SQLite databases, local fixture files, an in-process HTTP client, and mail and Redis test doubles. Native-PDF tests use Poppler when available. With Compose running, `python -m server.tests.smoke_assistant` verifies the live assistant and `python -m server.tests.smoke_documents` exercises generated text PDFs, scanned PDFs, PNGs, and JPEGs. The document smoke test uses local `pdftoppm`.
 
 ## Project layout
 
