@@ -1,18 +1,11 @@
-# server/celery_app.py
+import os
+
 from celery import Celery
-from config import CELERY_BROKER_URL, CELERY_RESULT_BACKEND
 
-celery = Celery(
-    __name__,
-    broker=CELERY_BROKER_URL,
-    backend=CELERY_RESULT_BACKEND
-)
 
-# where to find our tasks
-celery.conf.imports = (
-    'tasks',
-)
-
+celery = Celery("vitaai", broker=os.getenv("REDIS_URL", "redis://127.0.0.1:6379/0"))
 celery.conf.update(
-    task_track_started=True,
+    accept_content=["json"],
+    task_serializer="json",
+    broker_connection_retry_on_startup=True,
 )

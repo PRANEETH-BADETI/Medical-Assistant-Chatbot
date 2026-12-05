@@ -1,40 +1,83 @@
-from fastapi import FastAPI
+import logging
+from contextlib import asynccontextmanager
+
+from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
-from middlewares.exception_handlers import catch_exception_middleware
-from routes.upload_pdfs import router as upload_router
-from routes.ask_question import router as ask_router
-from routes.chat import router as chat_router
-from routes.auth import router as auth_router
-from logger import logger
-from config import *
-from database import engine, Base
-from routes.files import router as files_router
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse
+from redis import Redis
+from redis.exceptions import RedisError
+from sqlalchemy import create_engine, text
+from sqlalchemy.exc import SQLAlchemyError
+from sqlalchemy.orm import sessionmaker
 
-import models.user
-import models.message
-import models.chat
+from .foundation import auth, records
+from .foundation.settings import Settings
+from .foundation.storage import LocalStorage
 
-Base.metadata.create_all(bind=engine)
 
-app = FastAPI(title="VitaAI API", description="API for VitaAI Medical Assistant")
+logger = logging.getLogger(__name__)
 
-# CORS Setup
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=["*"],
-    allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"]
-)
 
-app.middleware("http")(catch_exception_middleware)
+def create_app(settings: Settings | None = None) -> FastAPI:
+    settings = settings or Settings.from_env()
+    engine = create_engine(settings.database_url, pool_pre_ping=True, hide_parameters=True)
+    redis = Redis.from_url(settings.redis_url, socket_timeout=2, socket_connect_timeout=2)
 
-app.include_router(upload_router)
-app.include_router(ask_router)
-app.include_router(auth_router)
-app.include_router(chat_router)
-app.include_router(files_router)
+    @asynccontextmanager
+    async def lifespan(app: FastAPI):
+        yield
+        app.state.redis.close()
+        engine.dispose()
 
-@app.on_event("startup")
-async def startup_event():
-    logger.info("Starting VitaAI API")
+    app = FastAPI(
+        title="VitaAI API",
+        lifespan=lifespan,
+        telemetry={"tracing": False, "metrics": False, "logs": False, "auto_configure": False},
+    )
+    app.state.settings = settings
+    app.state.sessions = sessionmaker(engine)
+    app.state.redis = redis
+    app.state.storage = LocalStorage(settings.storage_root)
+    app.state.deliver_code = auth.deliver_code
+    app.state.dummy_password = auth.hash_password("dummy timing comparison")
+
+    @app.exception_handler(RequestValidationError)
+    async def validation_error(request: Request, error: RequestValidationError):
+        return JSONResponse({"detail": "Invalid request"}, status_code=422)
+
+    @app.middleware("http")
+    async def private_response_headers(request: Request, call_next):
+        try:
+            response = await call_next(request)
+        except Exception as error:
+            logger.error("Unhandled API error (%s)", type(error).__name__)
+            response = JSONResponse({"detail": "Internal server error"}, status_code=500)
+        if request.url.path.startswith(("/auth/", "/documents", "/jobs/")):
+            response.headers["Cache-Control"] = "private, no-store"
+        return response
+
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=[settings.allowed_origin],
+        allow_methods=["GET", "POST"],
+        allow_headers=["Authorization", "Content-Type"],
+    )
+
+    @app.get("/health")
+    def health():
+        return {"status": "ok"}
+
+    @app.get("/ready")
+    def ready(request: Request):
+        try:
+            with request.app.state.sessions() as session:
+                session.execute(text("SELECT 1 FROM vitaai_accounts LIMIT 1"))
+            request.app.state.redis.ping()
+        except (SQLAlchemyError, RedisError):
+            raise HTTPException(503, "Service dependencies unavailable") from None
+        return {"status": "ready"}
+
+    app.include_router(auth.router)
+    app.include_router(records.router)
+    return app

@@ -1,34 +1,16 @@
-# Use Python 3.10 for maximum ML compatibility
-FROM python:3.10-slim
-
-# Set the working directory inside the container
+FROM python:3.12.12-slim-bookworm
+ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
 WORKDIR /app
-
-# Install system dependencies (Required for PostgreSQL & generic build tools)
-RUN apt-get update && apt-get install -y \
-    build-essential \
-    libpq-dev \
-    gcc \
-    && rm -rf /var/lib/apt/lists/*
-
-# Copy the server requirements from your project
-COPY server/requirements.txt .
-
-# Install Python dependencies
-RUN pip install --no-cache-dir -r requirements.txt
-
-# Copy the entire server folder into the container
-COPY server/ ./server/
-
-# Copy the startup script (we will create this next)
-COPY start.sh .
-RUN chmod +x start.sh
-
-# Create the upload directory so the app doesn't crash
-RUN mkdir -p server/uploaded_docs
-
-# Expose the port Hugging Face expects
-EXPOSE 7860
-
-# Run the startup script
-CMD ["./start.sh"]
+COPY server/requirements.txt /app/server/requirements.txt
+RUN pip install --no-cache-dir -r server/requirements.txt \
+    && mkdir -p /var/lib/vitaai \
+    && chown 10001:10001 /var/lib/vitaai
+COPY server/requirements-worker.txt /app/server/requirements-worker.txt
+RUN pip install --no-cache-dir -r server/requirements-worker.txt
+COPY alembic.ini .
+COPY server/__init__.py server/main.py server/celery_app.py ./server/
+COPY server/foundation/*.py ./server/foundation/
+COPY server/migrations/env.py ./server/migrations/
+COPY server/migrations/versions/*.py ./server/migrations/versions/
+USER 10001:10001
+CMD ["python", "-m", "uvicorn", "server.main:create_app", "--factory", "--host", "0.0.0.0", "--port", "8000", "--no-proxy-headers", "--no-access-log"]

@@ -1,112 +1,39 @@
-# 🩺 Medical Assistant Chatbot
+# VitaAI
 
-An AI-powered assistant designed to provide medical information and
-insights from custom, uploaded documents.
+VitaAI is an educational medical-document assistant for synthetic data. The current backend provides verified accounts, patient-owned records, and job status. Use synthetic addresses and documents in local development.
 
-## ✨ Features
+## Local backend
 
--   **Retrieval-Augmented Generation (RAG):** Answers user questions by
-    retrieving relevant information from a custom document knowledge
-    base.
--   **Multi-modal Document Support:** Capable of processing and
-    understanding both PDFs and images (PNG, JPG, JPEG).
--   **Intelligent Vision Model:** Leverages Google's Gemini Vision model
-    to read and interpret text from uploaded images like lab reports and
-    medical charts.
--   **Fast & Responsive API:** Built with FastAPI and powered by the
-    Groq API's Llama-3.3-70B model for high-speed, accurate responses.
--   **Scalable Vector Database:** Uses Pinecone to efficiently store and
-    retrieve document embeddings, ensuring high performance even with a
-    large corpus of data.
--   **Intuitive User Interface:** A clean and easy-to-use Streamlit
-    frontend for seamless file uploads and conversational interaction.
+Install Docker Desktop with Compose v2 and Python 3.12. Copy [the example environment](.env.example) to `.env` and fill all three blank values with distinct, random hexadecimal strings. You can generate each value with `python -c "import secrets; print(secrets.token_hex(32))"`. The PostgreSQL values configure the first initialization of the local database volume.
 
-## 🚀 Getting Started
-
-Follow these steps to set up and run the project locally.
-
-### Prerequisites
-
--   Python 3.9+
--   A `.env` file with the necessary API keys (refer to the
-    Configuration section below).
--   A virtual environment is highly recommended.
-
-### Installation
-
-Clone the repository:
-
-``` bash
-git clone https://github.com/your-username/medical-assistant-chatbot.git
-cd medical-assistant-chatbot/server
+```sh
+docker compose up --build -d
+docker compose ps
+docker compose exec -T worker python -m celery -A server.celery_app:celery inspect ping --timeout=5
+python server/tests/smoke_compose.py
 ```
 
-Create a virtual environment and activate it:
+The API and mail inbox bind to loopback. Open [the API documentation](http://127.0.0.1:8000/docs), [readiness](http://127.0.0.1:8000/ready), and [the Mailpit inbox](http://127.0.0.1:8025). `/health` checks the API process, while `/ready` also checks migrated database access and Redis. The migration service initializes the schema and exits. Use `docker compose stop` to stop the stack while preserving the database and originals.
 
-``` bash
-python -m venv .venv
-.venv\Scripts\activate  # On Windows
-source .venv/bin/activate  # On macOS/Linux
+Register through `POST /auth/register` with an example.com address and a password of at least 12 characters. Read the six-digit code in the Mailpit inbox and submit it with the email to `POST /auth/verify`. Use form fields `username` and `password` at `POST /auth/login` to get a 30-minute bearer token. Swagger's **Authorize** dialog can obtain the token through the same login endpoint. Try `GET /auth/me` and `GET /documents`. The document list is empty for a new account. The API can read an existing owned document or job, and document ingestion is a separate implementation step.
+
+## Backend tests
+
+From the repository root on Windows:
+
+```powershell
+py -3.12 -m venv server/.venv
+server/.venv/Scripts/python.exe -m pip install -r server/requirements-dev.txt
+server/.venv/Scripts/python.exe -m pytest server/tests -q
 ```
 
-Install the dependencies:
+On macOS or Linux use `python3.12 -m venv server/.venv` and `server/.venv/bin/python`. The suite uses temporary SQLite databases, local fixture files, an in-process HTTP client, and mail and Redis test doubles. The Compose checks exercise the live services.
 
-``` bash
-pip install -r requirements.txt
-```
+## Project layout
 
-### Configuration
+- `server/main.py` is the FastAPI application factory. `server/foundation/` contains account verification, resource ownership, and private file storage.
+- `server/migrations/` holds the database migration and the Compose role bootstrap. The migration role creates the schema. The API connects with a non-superuser role.
+- `server/celery_app.py` is the separate worker entry point.
+- `client/` retains the legacy Streamlit client for reference. Use the API documentation for the current backend.
 
-Create a file named `.env` in the server directory with your API keys:
-
-``` env
-GOOGLE_API_KEY="your_google_api_key"
-PINECONE_API_KEY="your_pinecone_api_key"
-GROQ_API_KEY="your_groq_api_key"
-PINECONE_INDEX_NAME="medicalindex"
-```
-
-### Usage
-
-Start the backend API:
-
-``` bash
-uvicorn main:app --port 8000 --reload
-```
-
-The API will be accessible at <http://127.0.0.1:8000>.
-
-In a new terminal, start the Streamlit client:
-
-``` bash
-cd ../client  # Go back to the client directory
-streamlit run app.py
-```
-
-The UI will open in your browser, where you can upload documents and
-start chatting.
-
-## 📁 Project Structure
-
-    medical-assistant-chatbot/
-    ├── server/
-    │   ├── .env
-    │   ├── main.py
-    │   ├── routes/
-    │   │   ├── ask_question.py
-    │   │   ├── upload_pdfs.py
-    │   │   └── ...
-    │   ├── modules/
-    │   │   ├── llm.py
-    │   │   ├── load_vectorstore.py
-    │   │   └── ...
-    │   ├── requirements.txt
-    │   └── ...
-    ├── client/
-    │   ├── .streamlit/
-    │   │   └── secrets.toml
-    │   ├── app.py
-    │   ├── requirements.txt
-    │   └── ...
-    └── README.md
-
+The development migration creates `vitaai_*` tables. Legacy accounts and chat data would require a separately designed migration and are outside the current setup.
