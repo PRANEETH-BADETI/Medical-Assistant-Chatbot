@@ -7,6 +7,10 @@ RUN pip install --no-cache-dir -r server/requirements.txt \
     && chown 10001:10001 /var/lib/vitaai
 COPY server/requirements-worker.txt /app/server/requirements-worker.txt
 RUN pip install --no-cache-dir -r server/requirements-worker.txt
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends poppler-utils=22.12.0-2+deb12u3 \
+       tesseract-ocr=5.3.0-2 tesseract-ocr-eng=1:4.1.0-2 fonts-dejavu-core=2.37-6 \
+    && rm -rf /var/lib/apt/lists/*
 COPY alembic.ini .
 COPY server/__init__.py server/main.py server/celery_app.py ./server/
 COPY server/foundation/*.py ./server/foundation/

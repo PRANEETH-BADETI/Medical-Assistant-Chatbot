@@ -7,11 +7,12 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from redis import Redis
 from redis.exceptions import RedisError
-from sqlalchemy import create_engine, text
+from sqlalchemy import create_engine, event, text
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import sessionmaker
 
-from .foundation import auth, records
+from .foundation import auth, conversations, records
+from .foundation.answering import LocalModel
 from .foundation.settings import Settings
 from .foundation.storage import LocalStorage
 
@@ -22,6 +23,10 @@ logger = logging.getLogger(__name__)
 def create_app(settings: Settings | None = None) -> FastAPI:
     settings = settings or Settings.from_env()
     engine = create_engine(settings.database_url, pool_pre_ping=True, hide_parameters=True)
+    if engine.dialect.name == "sqlite":
+        @event.listens_for(engine, "connect")
+        def sqlite_foreign_keys(connection, record):
+            connection.execute("PRAGMA foreign_keys=ON")
     redis = Redis.from_url(settings.redis_url, socket_timeout=2, socket_connect_timeout=2)
 
     @asynccontextmanager
@@ -36,6 +41,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         telemetry={"tracing": False, "metrics": False, "logs": False, "auto_configure": False},
     )
     app.state.settings = settings
+    app.state.assistant_model = (
+        LocalModel(settings.rag_model_url) if settings.rag_answer_model or settings.rag_embedding_model else None
+    )
     app.state.sessions = sessionmaker(engine)
     app.state.redis = redis
     app.state.storage = LocalStorage(settings.storage_root)
@@ -53,14 +61,14 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         except Exception as error:
             logger.error("Unhandled API error (%s)", type(error).__name__)
             response = JSONResponse({"detail": "Internal server error"}, status_code=500)
-        if request.url.path.startswith(("/auth/", "/documents", "/jobs/")):
+        if request.url.path.startswith(("/auth/", "/documents", "/jobs/", "/conversations")):
             response.headers["Cache-Control"] = "private, no-store"
         return response
 
     app.add_middleware(
         CORSMiddleware,
         allow_origins=[settings.allowed_origin],
-        allow_methods=["GET", "POST"],
+        allow_methods=["GET", "POST", "PATCH", "DELETE"],
         allow_headers=["Authorization", "Content-Type"],
     )
 
@@ -80,4 +88,5 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     app.include_router(auth.router)
     app.include_router(records.router)
+    app.include_router(conversations.router)
     return app

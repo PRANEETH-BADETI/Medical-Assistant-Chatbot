@@ -17,7 +17,7 @@ class LocalStorage:
     def save(self, document_id: UUID, source: BinaryIO) -> None:
         temporary = None
         try:
-            with NamedTemporaryFile(dir=self.root, delete=False) as output:
+            with NamedTemporaryFile(dir=self.root, prefix=".upload-", delete=False) as output:
                 temporary = Path(output.name)
                 copyfileobj(source, output)
             os.link(temporary, self.path(document_id))

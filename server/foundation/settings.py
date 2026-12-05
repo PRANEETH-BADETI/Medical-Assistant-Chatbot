@@ -13,6 +13,9 @@ class Settings:
     smtp_host: str
     smtp_port: int
     mail_from: str
+    rag_model_url: str = "http://127.0.0.1:11434"
+    rag_answer_model: str = ""
+    rag_embedding_model: str = ""
 
     @classmethod
     def from_env(cls):
@@ -28,4 +31,7 @@ class Settings:
             smtp_host=os.getenv("SMTP_HOST", "127.0.0.1"),
             smtp_port=int(os.getenv("SMTP_PORT", "1025")),
             mail_from=os.getenv("MAIL_FROM", "vitaai@example.test"),
+            rag_model_url=os.getenv("RAG_MODEL_URL", "http://127.0.0.1:11434"),
+            rag_answer_model=os.getenv("RAG_ANSWER_MODEL", ""),
+            rag_embedding_model=os.getenv("RAG_EMBEDDING_MODEL", ""),
         )

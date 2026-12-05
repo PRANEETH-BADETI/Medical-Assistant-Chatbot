@@ -1,6 +1,6 @@
 # VitaAI
 
-VitaAI is an educational medical-document assistant for synthetic data. The current backend provides verified accounts, patient-owned records, and job status. Use synthetic addresses and documents in local development.
+VitaAI is an educational medical-document assistant for synthetic data. The backend provides verified accounts, patient-owned document storage, background PDF and image processing, reviewable laboratory results, and a cited assistant. Use synthetic addresses and documents in local development.
 
 ## Local backend
 
@@ -15,7 +15,30 @@ python server/tests/smoke_compose.py
 
 The API and mail inbox bind to loopback. Open [the API documentation](http://127.0.0.1:8000/docs), [readiness](http://127.0.0.1:8000/ready), and [the Mailpit inbox](http://127.0.0.1:8025). `/health` checks the API process, while `/ready` also checks migrated database access and Redis. The migration service initializes the schema and exits. Use `docker compose stop` to stop the stack while preserving the database and originals.
 
-Register through `POST /auth/register` with an example.com address and a password of at least 12 characters. Read the six-digit code in the Mailpit inbox and submit it with the email to `POST /auth/verify`. Use form fields `username` and `password` at `POST /auth/login` to get a 30-minute bearer token. Swagger's **Authorize** dialog can obtain the token through the same login endpoint. Try `GET /auth/me` and `GET /documents`. The document list is empty for a new account. The API can read an existing owned document or job, and document ingestion is a separate implementation step.
+Register through `POST /auth/register` with an example.com address and a password of at least 12 characters. Read the six-digit code in the Mailpit inbox and submit it with the email to `POST /auth/verify`. Use form fields `username` and `password` at `POST /auth/login` to get a 30-minute bearer token. Swagger's **Authorize** dialog can obtain the token through the same login endpoint.
+
+## Process a synthetic document
+
+1. Send one PDF, PNG, or JPEG as the multipart `file` field at `POST /documents`. The file limit is 10 MiB, and the worker accepts PDFs of up to 12 pages. Uploading the same bytes to the same account returns the existing document and job.
+2. Poll `GET /jobs/{job_id}`. The scheduler dispatches queued jobs about every ten seconds. Jobs can finish as `ready`, `needs_review`, or `failed`. Requeue a failed job with `POST /jobs/{job_id}/retry`.
+3. Read `GET /documents/{id}/extraction` for page text and source-linked lab rows. Poppler reads native PDF text. Tesseract reads scans and images locally in English. OCR results require review, and unclear rows remain available as source text. Range flags compare only recognizable values and ranges printed on the same row.
+4. Send a correction to `PATCH /documents/{id}/results/{result_id}` with the current `version`, `name`, `value`, optional `unit` and optional `reference`. The original extraction remains visible with its own uncertainty.
+5. Download the original using `GET /documents/{id}/download`. Use `DELETE /documents/{id}` to remove it and its jobs and extraction. The API hides the document immediately and returns 202 if the worker needs to finish cleanup.
+
+## Ask the assistant
+
+1. Authorize in Swagger and create a conversation with `POST /conversations`.
+2. Send a question to `POST /conversations/{conversation_id}/messages`. Try `{"question":"What is a CBC?","scope":"general"}` for a curated reference, or ask `What was my demo analyte value?` after uploading the synthetic report. Use `document_id` to select a specific report.
+3. Ask a follow-up in the same conversation, such as `What were its units?`. Responses include a status and citations with source links or exact report pages. Values under review include the original evidence and a review message.
+4. Read or delete a conversation through its routes. Deleting a report removes its evidence from prior assistant replies. Questions the user entered remain in the conversation until it is deleted.
+
+PostgreSQL runs keyword search and pgvector similarity search separately and the API combines the rankings. The default mode assembles replies from selected evidence and needs no model downloads. General knowledge comes from the versioned MedlinePlus summaries seeded in the migration. Private report text stays in patient-scoped tables.
+
+To evaluate an optional local Ollama model, download `all-minilm:22m` or `qwen2.5:0.5b-instruct` and set `RAG_EMBEDDING_MODEL` or `RAG_ANSWER_MODEL` in the local environment. Set `RAG_MODEL_URL` to a reachable local Ollama address. The Compose default points at `http://host.docker.internal:11434`. MiniLM reorders eligible evidence and Qwen selects citation IDs. The server verifies the IDs and constructs the response from the source. The benchmark command is:
+
+```sh
+python -m server.tests.benchmark_assistant --url http://127.0.0.1:11434 --embedding-model all-minilm:22m --answer-model qwen2.5:0.5b-instruct
+```
 
 ## Backend tests
 
@@ -27,13 +50,13 @@ server/.venv/Scripts/python.exe -m pip install -r server/requirements-dev.txt
 server/.venv/Scripts/python.exe -m pytest server/tests -q
 ```
 
-On macOS or Linux use `python3.12 -m venv server/.venv` and `server/.venv/bin/python`. The suite uses temporary SQLite databases, local fixture files, an in-process HTTP client, and mail and Redis test doubles. The Compose checks exercise the live services.
+On macOS or Linux use `python3.12 -m venv server/.venv` and `server/.venv/bin/python`. The suite uses temporary SQLite databases, local fixture files, an in-process HTTP client, and mail and Redis test doubles. Native-PDF tests use Poppler when available. With Compose running, `python -m server.tests.smoke_assistant` verifies the live assistant and `python -m server.tests.smoke_documents` exercises generated text PDFs, scanned PDFs, PNGs, and JPEGs. The document smoke test uses local `pdftoppm`.
 
 ## Project layout
 
 - `server/main.py` is the FastAPI application factory. `server/foundation/` contains account verification, resource ownership, and private file storage.
 - `server/migrations/` holds the database migration and the Compose role bootstrap. The migration role creates the schema. The API connects with a non-superuser role.
-- `server/celery_app.py` is the separate worker entry point.
+- `server/celery_app.py` defines the worker and scheduler. PostgreSQL owns job status and retry state, while Redis carries task messages.
 - `client/` retains the legacy Streamlit client for reference. Use the API documentation for the current backend.
 
 The development migration creates `vitaai_*` tables. Legacy accounts and chat data would require a separately designed migration and are outside the current setup.
