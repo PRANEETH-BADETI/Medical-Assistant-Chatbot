@@ -67,7 +67,18 @@ services:
     environment: *runtime-env
     volumes:
       - originals:/var/lib/vitaai
+    mem_limit: 1536m
     command: ["python", "-m", "celery", "-A", "server.celery_app:celery", "worker", "--concurrency=2", "--loglevel=INFO"]
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
+  scheduler:
+    <<: *backend
+    environment:
+      REDIS_URL: redis://redis:6379/0
+    command: ["python", "-m", "celery", "-A", "server.celery_app:celery", "beat", "--schedule=/tmp/vitaai-beat", "--loglevel=INFO"]
     depends_on:
       migrate:
         condition: service_completed_successfully
