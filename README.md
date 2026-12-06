@@ -2,6 +2,9 @@
 
 VitaAI is an educational medical-document assistant for synthetic data. The backend provides verified accounts, patient-owned document storage, background PDF and image processing, reviewable laboratory results, and a cited assistant. Use synthetic addresses and documents in local development.
 
+- [Validation results and benchmark commands](docs/VALIDATION.md)
+- [Private synthetic demo setup](docs/DEPLOYMENT.md)
+
 ## Local backend
 
 Install Docker Desktop with Compose v2 and Python 3.12. Copy [the example environment](.env.example) to `.env` and fill all three blank values with distinct, random hexadecimal strings. You can generate each value with `python -c "import secrets; print(secrets.token_hex(32))"`. The PostgreSQL values configure the first initialization of the local database volume.
