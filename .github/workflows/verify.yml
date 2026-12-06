@@ -45,7 +45,7 @@ jobs:
           docker compose up -d --build
       - name: Verify live upload, chat and deletion
         run: |
-          curl --fail --silent --show-error --retry 20 --retry-connrefused --retry-delay 2 http://127.0.0.1:8000/ready
+          curl --fail --silent --show-error --max-time 3 --retry 20 --retry-all-errors --retry-delay 2 http://127.0.0.1:8000/ready
           python -m server.tests.smoke_assistant
       - name: Stop synthetic services
         if: always()
