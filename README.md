@@ -7,7 +7,7 @@ VitaAI is an educational medical-document assistant for synthetic data. The back
 
 ## Local backend
 
-Install Docker Desktop with Compose v2 and Python 3.12. Copy [the example environment](.env.example) to `.env` and fill all three blank values with distinct, random hexadecimal strings. You can generate each value with `python -c "import secrets; print(secrets.token_hex(32))"`. The PostgreSQL values configure the first initialization of the local database volume.
+Install Docker Desktop with Compose v2 and Python 3.12. Create a private root `.env` if you have a fresh checkout. Follow the [local environment instructions](docs/DEPLOYMENT.md#run-the-built-demo-locally) to generate its three local secrets. The PostgreSQL values configure the first initialization of the local database volume.
 
 ```sh
 docker compose up --build -d

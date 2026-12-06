@@ -4,7 +4,13 @@ Use a fresh Compose project and generated accounts and reports. The API, develop
 
 ## Run the built demo locally
 
-1. Install Docker with Compose v2 and Node.js 22.12 or later. Copy `.env.example` to `.env`. Generate a distinct random hexadecimal value for each blank secret using Python 3.12 with `python -c "import secrets; print(secrets.token_hex(32))"`. Start with new database volumes so the initial PostgreSQL roles use those values.
+1. Install Docker with Compose v2, Python 3.12, and Node.js 22.12 or later. For a fresh checkout without a root `.env`, run this command from the repository root. It creates the file without overwriting an existing one. Start with new database volumes so the initial PostgreSQL roles use those values.
+
+   ```sh
+   python -c "from pathlib import Path; from secrets import token_hex; f=Path('.env').open('x', encoding='ascii'); f.writelines(k+'='+token_hex(32)+'\n' for k in ('POSTGRES_ADMIN_PASSWORD','POSTGRES_PASSWORD','SECRET_KEY')); f.close()"
+   ```
+
+   The instructions below use default ports. If your root `.env` sets `VITAAI_API_PORT` or `VITAAI_MAIL_PORT`, use those ports instead, and export `VITAAI_API_TARGET` in the Vite terminal before starting the frontend.
 2. Run the backend from the checkout root.
 
    ```sh
