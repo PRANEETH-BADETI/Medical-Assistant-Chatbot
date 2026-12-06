@@ -211,7 +211,10 @@ def extract_document(path: Path, media_type: str) -> Extraction:
     deadline = monotonic() + 75
     if not path.is_file():
         raise ExtractionError("original_unavailable", retryable=True)
-    if media_type == "application/pdf":
+    if media_type == "text/plain":
+        text = path.read_text(encoding="utf-8-sig")
+        pages = [Page(1, text[:60000], "native", False)]
+    elif media_type == "application/pdf":
         pages = pdf_pages(path.resolve(), deadline)
     elif media_type in ("image/jpeg", "image/png"):
         pages = [ocr_page(path.resolve(), 1, deadline)]

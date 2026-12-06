@@ -21,26 +21,7 @@ export function HealthOverview({ data }) {
     <dl className="activity-counts" aria-label="Report and lab metrics">
       {totals.map(([label, number]) => <div className="panel" key={label}><dt>{label}</dt><dd>{number ?? '—'}</dd></div>)}
     </dl>
-    <section className="panel section">
-      <h2>Results over time</h2>
-      <p>Comparable results grouped by test name and exact unit. Dates come from reports. A change alone does not establish its cause.</p>
-      {data.trends?.series?.length ? data.trends.series.map(series => {
-        const values = series.points.map(p => p.numeric)
-        const low = Math.min(...values), high = Math.max(...values)
-        const span = high - low || 1
-        return <div key={series.name + series.unit} className="trend-series">
-          <h3>{series.name} <small>{series.unit} ? {series.direction}</small></h3>
-          <svg viewBox="0 0 500 100" role="img" aria-label={`${series.name} over time; see dated values below`} style={{width:'100%',maxWidth:600,height:100}}>
-            <polyline fill="none" stroke="#278b75" strokeWidth="3" points={series.points.map((p,i) => `${20+i*460/Math.max(1,values.length-1)},${80-(p.numeric-low)*60/span}`).join(' ')} />
-          </svg>
-          <ul>{series.points.map(p => <li key={p.document_id + p.value}>
-            <Link to={'/records/' + p.document_id + '?page=' + p.page}>{p.date} ? {p.value} {series.unit}</Link>
-            {' ? '}{p.flag || 'Range unavailable'}{p.reference && ` ? Report range ${p.reference}`}
-          </li>)}</ul>
-        </div>
-      }) : <p>Upload results for the same test and unit on at least two different dates to see a trend.</p>}
-      {!!data.trends?.excluded && <small>{data.trends.excluded} undated, uncertain or nonnumeric results are excluded.</small>}
-    </section>
+    <section className="panel section"><h2>Your measurements over time</h2><p>Explore dated results, printed reference intervals and source reports.</p><Link className="button secondary" to="/biomarkers">Explore biomarkers</Link></section>
     <div className="dashboard-grid">
       <section className="panel section">
         <h2>Latest report explanation</h2>

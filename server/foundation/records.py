@@ -81,7 +81,7 @@ def overview(db: Database, account: CurrentAccount):
     latest = db.execute(
         select(reports.c.id, reports.c.filename, reports.c.analysis)
         .where(report_ready, reports.c.analysis["summary"].as_string().is_not(None))
-        .order_by(reports.c.uploaded_at.desc().nulls_last(), reports.c.id).limit(1),
+        .order_by(reports.c.report_date.desc().nulls_last(), reports.c.uploaded_at.desc().nulls_last(), reports.c.id).limit(1),
     ).first()
     conversations = db.scalar(select(func.count()).select_from(Conversation).where(
         Conversation.account_id == account.id,
@@ -166,6 +166,8 @@ def download(document_id: UUID, request: Request, db: Database, account: Current
 def delete_document(document_id: UUID, request: Request, db: Database, account: CurrentAccount):
     record = require_document(db, account, document_id, lock=True)
     record.deleted_at = int(time())
+    from .intelligence import queue_insight
+    queue_insight(db,record.patient_id)
     invalidate_generated_replies(db, document_id)
     db.commit()
     purged = purge_document(db, request.app.state.storage, document_id)
@@ -238,6 +240,8 @@ def correct_result(
         name, value, (payload.unit or "").strip() or None, (payload.reference or "").strip() or None
     )
     result.version += 1
+    from .intelligence import queue_insight
+    queue_insight(db,record.patient_id)
     invalidate_generated_replies(db, document_id)
     if record.analysis and record.analysis.get("summary"):
         record.analysis = {**record.analysis, "summary": None,

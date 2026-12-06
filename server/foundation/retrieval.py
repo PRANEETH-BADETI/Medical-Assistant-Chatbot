@@ -10,6 +10,7 @@ from sqlalchemy.orm import Session
 from .assistant_models import DocumentChunk, KnowledgePassage, Vector, search_vector
 from .embeddings import embed_baseline, terms, vector_literal
 from .models import Document, DocumentPage, LabResult, PatientProfile
+from .normalization import normalize
 
 
 SEARCH_LIMIT = 12
@@ -89,7 +90,7 @@ def lab_evidence(result: LabResult, page: DocumentPage, document: Document) -> E
     return Evidence(
         result.id, "lab", document.filename, result.source_text, document.id, page.number,
         result.uncertain and result.correction is None,
-        url=f"/documents/{document.id}/extraction", lab={**(result.correction or result.extracted), "report_date": document.report_date},
+        url=f"/documents/{document.id}/extraction", lab={**(result.correction or result.extracted), "report_date": document.report_date, "normalized":normalize(result.correction or result.extracted)},
         corrected=result.correction is not None,
     )
 

@@ -5,7 +5,8 @@ from pathlib import Path
 from uuid import UUID
 
 from celery import Celery
-from sqlalchemy import select
+from sqlalchemy import select, or_, and_
+from time import time
 from sqlalchemy.orm import sessionmaker
 
 from .foundation.ingestion import clean_orphans, purge_document
@@ -75,6 +76,12 @@ def process(document_job_id: str):
 @celery.task(name="vitaai.dispatch")
 def dispatch():
     sessions, storage = worker_resources()
+    from .foundation.models import PatientArtifact
+    with sessions() as db:
+        pending_insights=db.scalars(select(PatientArtifact.id).where(PatientArtifact.kind=='insight',
+            or_(PatientArtifact.status=='pending',and_(PatientArtifact.status=='processing',PatientArtifact.payload['lease_until'].as_integer()<int(time())))).order_by(PatientArtifact.created_at.desc()).limit(2)).all()
+    for identifier in pending_insights:
+        insight.delay(str(identifier))
     for job_id in jobs_to_dispatch(sessions):
         process.apply_async(args=[str(job_id)], retry=False)
 
@@ -93,3 +100,11 @@ def cleanup_orphans():
     sessions, storage = worker_resources()
     with sessions() as db:
         clean_orphans(db, storage)
+
+
+@celery.task(name="vitaai.insight", soft_time_limit=55, time_limit=65)
+def insight(identifier: str):
+    from .foundation.intelligence import refresh_insight
+    sessions, _ = worker_resources()
+    _, analyzer = worker_intelligence()
+    refresh_insight(sessions,UUID(identifier), analyzer.provider if analyzer else None)

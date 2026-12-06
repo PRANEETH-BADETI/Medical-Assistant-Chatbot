@@ -1,3 +1,4 @@
+import { useEffect } from 'react'
 import { createRoot } from 'react-dom/client'
 import { Activity, ArrowRight, FileText, House, MessageCircle, Settings as SettingsIcon, ShieldCheck, Upload } from 'lucide-react'
 import { BrowserRouter, Link, Navigate, NavLink, Outlet, Route, Routes, useLocation } from 'react-router-dom'
@@ -8,10 +9,12 @@ import { SessionProvider, useSession } from './session'
 import { Brand, DocumentList, Empty, ErrorMessage, Loading, PageHeading, formatDate, useResource } from './ui'
 import './styles.css'
 import { HealthOverview } from './HealthOverview'
+import { Biomarkers, Timeline, VisitPreparation, HealthInsights } from './HealthPages'
 
 const navigation = [
   ['/', 'Overview', House], ['/records', 'My records', FileText],
-  ['/assistant', 'Assistant', MessageCircle], ['/settings', 'Settings', SettingsIcon],
+  ['/biomarkers', 'Biomarkers', Activity], ['/timeline', 'Timeline', FileText],
+  ['/assistant', 'AI Assistant', MessageCircle], ['/visit', 'Visit Preparation', FileText],
 ]
 
 function Shell() {
@@ -24,6 +27,7 @@ function Shell() {
       <Link to="/" aria-label="VitaAI overview"><Brand /></Link>
       <nav aria-label="Main navigation">{navigation.map(([path, label, Icon]) =>
         <NavLink end={path === '/'} key={path} to={path}><Icon size={19} aria-hidden="true" />{label}</NavLink>)}</nav>
+      <Link className="account-link" to="/settings"><SettingsIcon size={17}/> Account & privacy</Link>
       <span className="demo-label"><ShieldCheck size={17} /> Synthetic data only</span>
     </aside>
     <main id="main" tabIndex={-1} className="content"><Outlet /></main>
@@ -32,6 +36,8 @@ function Shell() {
 
 function Dashboard() {
   const overview = useResource('/overview')
+  const health = useResource('/health-history')
+  useEffect(() => { const refresh=()=>health.reload(); const timer=setInterval(refresh,15000); window.addEventListener('vitaai-health-refresh',refresh); return()=>{clearInterval(timer);window.removeEventListener('vitaai-health-refresh',refresh)} }, [])
   const reports = useResource('/documents?limit=4')
   const conversations = useResource('/conversations?limit=3')
   return <>
@@ -44,6 +50,7 @@ function Dashboard() {
     </section>
     {overview.pending && <Loading>Loading activity…</Loading>}
     <ErrorMessage error={overview.error} retry={overview.reload} />
+    {health.data && <HealthInsights data={health.data}/>}
     {overview.data && <HealthOverview data={overview.data} />}
     <div className="dashboard-grid">
       <section className="panel section">
@@ -74,6 +81,9 @@ createRoot(document.getElementById('root')).render(
       <Route index element={<Dashboard />} />
       <Route path="/records" element={<Records />} />
       <Route path="/records/:id" element={<ReportRoute />} />
+      <Route path="/biomarkers" element={<Biomarkers />} />
+      <Route path="/timeline" element={<Timeline />} />
+      <Route path="/visit" element={<VisitPreparation />} />
       <Route path="/assistant/:id?" element={<Assistant />} />
       <Route path="/settings" element={<Settings />} />
       <Route path="*" element={<><PageHeading title="Page unavailable" /><Link to="/">Back to overview</Link></>} />

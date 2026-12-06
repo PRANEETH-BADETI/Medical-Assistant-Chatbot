@@ -5,7 +5,21 @@ VitaAI is an educational medical-document assistant for synthetic data. The back
 - [Validation results and benchmark commands](docs/VALIDATION.md)
 - [Private synthetic demo setup](docs/DEPLOYMENT.md)
 
-## Local backend
+## Current cloud-connected preview
+
+With the private root `.env` already configured, Docker Desktop running, Node.js installed, and `npm ci --prefix client` completed once, start the application from the repository root:
+
+```powershell
+.\scripts\run.ps1
+```
+
+Open http://localhost:5173. This script selects the Supabase-backed API on port 8013 explicitly. Do not mix it with older previews on other API ports. It builds the backend and frontend, starts background document processing, and reuses a compatible existing preview. Keep the terminal open when it starts the frontend. Refreshing the browser requires signing in again.
+
+The six patient sections are Overview, My Records, Biomarkers, Timeline, AI Assistant and Visit Preparation. PDF, PNG, JPEG and UTF-8 TXT records support AI analysis, exact source values, optional corrections, dated compatible trends and source-linked chat. Visit briefs reuse current analysis and export a reviewable PDF. Raw scan images are not a validated diagnostic input.
+
+See [the current architecture](docs/ARCHITECTURE.md) and [validation limitations](docs/VALIDATION.md). The synthetic test budget is deliberately fail-closed; reaching its dollar or call ceiling disables further generation until explicitly authorized. Cached records, trends and briefs remain available. Public hosting and clinical readiness have not been established.
+
+## Isolated local backend (alternative setup)
 
 Install Docker Desktop with Compose v2 and Python 3.12. Create a private root `.env` if you have a fresh checkout. Follow the [local environment instructions](docs/DEPLOYMENT.md#run-the-built-demo-locally) to generate its three local secrets. The PostgreSQL values configure the first initialization of the local database volume.
 
@@ -51,7 +65,7 @@ Swagger's **Authorize** dialog uses the same login endpoint for direct API testi
 3. Ask a follow-up in the same conversation, such as `What were its units?`. Responses include a status and citations with source links or exact report pages. Values under review include the original evidence and a review message.
 4. Read or delete a conversation through its routes. Deleting a report removes its evidence from prior assistant replies. Questions the user entered remain in the conversation until it is deleted.
 
-PostgreSQL runs keyword search and pgvector similarity search separately and the API combines the rankings. The default mode assembles replies from selected evidence and needs no model downloads. General knowledge comes from the versioned MedlinePlus summaries seeded in the migration. Private report text stays in patient-scoped tables.
+PostgreSQL runs keyword search and pgvector similarity search separately and the API combines the rankings. The isolated extractive fallback assembles replies from selected evidence. The configured cloud preview uses a real LangGraph agent and the selected hosted generation model. General knowledge comes from the versioned MedlinePlus summaries seeded in the migration. Private report text stays in patient-scoped tables.
 
 To evaluate an optional local Ollama model, download `all-minilm:22m` or `qwen2.5:0.5b-instruct` and set `RAG_EMBEDDING_MODEL` or `RAG_ANSWER_MODEL` in the local environment. Set `RAG_MODEL_URL` to a reachable local Ollama address. The Compose default points at `http://host.docker.internal:11434`. MiniLM reorders eligible evidence and Qwen selects citation IDs. The server verifies the IDs and constructs the response from the source. The benchmark command is:
 

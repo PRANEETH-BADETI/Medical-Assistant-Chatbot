@@ -15,6 +15,7 @@ from .storage import MAX_FILE_BYTES, Storage
 
 MAX_REQUEST_BYTES = MAX_FILE_BYTES + 64 * 1024
 FORMATS = {
+    ".txt": ("text/plain", b""),
     ".pdf": ("application/pdf", b"%PDF-"),
     ".jpg": ("image/jpeg", b"\xff\xd8\xff"),
     ".jpeg": ("image/jpeg", b"\xff\xd8\xff"),
@@ -43,7 +44,7 @@ def inspect_upload(upload: UploadFile) -> tuple[str, str, str]:
 
     file_format = FORMATS.get(PurePath(filename).suffix.lower())
     if file_format is None:
-        raise HTTPException(415, "Use a PDF, PNG or JPEG file")
+        raise HTTPException(415, "Use a PDF, TXT, PNG or JPEG file")
     media_type, signature = file_format
     if upload.content_type not in (None, media_type, "application/octet-stream"):
         raise HTTPException(415, "File content type and extension do not match")
@@ -59,6 +60,15 @@ def inspect_upload(upload: UploadFile) -> tuple[str, str, str]:
             raise HTTPException(413, "File is too large")
         digest.update(chunk)
     upload.file.seek(0)
+    if media_type == "text/plain":
+        try:
+            text = upload.file.read().decode('utf-8-sig')
+            if not text.strip() or any(ord(c) < 32 and c not in '\n\r\t' for c in text):
+                raise ValueError()
+        except (UnicodeError, ValueError):
+            raise HTTPException(415, "Use a readable UTF-8 text file") from None
+        finally:
+            upload.file.seek(0)
     return filename, media_type, digest.hexdigest()
 
 

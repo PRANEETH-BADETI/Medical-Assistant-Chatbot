@@ -17,6 +17,7 @@ class Settings:
     rag_answer_model: str = ""
     rag_embedding_model: str = ""
     ai_provider: str = "extractive"
+    agent_enabled: bool = False
     gemini_api_key: str = ""
     gemini_chat_model: str = ""
     gemini_synthetic_staging: bool = False
@@ -47,6 +48,7 @@ class Settings:
             rag_model_url=os.getenv("RAG_MODEL_URL", "http://127.0.0.1:11434"),
             rag_answer_model=os.getenv("RAG_ANSWER_MODEL", ""),
             rag_embedding_model=os.getenv("RAG_EMBEDDING_MODEL", ""),
+            agent_enabled=os.getenv("AI_AGENT_ENABLED", "1") == "1",
             ai_provider=os.getenv("AI_PROVIDER", "extractive"),
             gemini_api_key=os.getenv("GEMINI_API_KEY", ""),
             gemini_chat_model=os.getenv("GEMINI_CHAT_MODEL", ""),

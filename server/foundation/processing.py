@@ -72,8 +72,9 @@ def persist_extraction(db: Session, document: Document, result: Extraction, sema
         invalidate_generated_replies(db, document.id)
         db.execute(delete(DocumentPage).where(DocumentPage.document_id == document.id))
     document.kind = result.kind
-    document.report_date = result.report_date
-    document.analysis = result.analysis
+    from .normalization import report_day
+    document.report_date = report_day(result.report_date)
+    document.analysis = {**(result.analysis or {}), "original_report_date":result.report_date}
     page_ids = {}
     for page in result.pages:
         page_id = uuid4()
@@ -122,6 +123,8 @@ def finish(
                 job.status = "failed"
         elif result is not None:
             persist_extraction(db, document, result, semantic)
+            from .intelligence import queue_insight
+            queue_insight(db, document.patient_id)
             job.status = "needs_review" if result.needs_review else "ready"
         document.status = job.status
 

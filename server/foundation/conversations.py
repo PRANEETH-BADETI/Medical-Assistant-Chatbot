@@ -212,6 +212,9 @@ def response_message(message: ConversationMessage, kind=None, evidence=()):
         "answer_mode": "generated" if generated else "extractive" if kind == "evidence" else None,
         "model": message.generated_reply.get("model") if generated else None,
         "prompt_version": message.prompt_version,
+        "trends": (message.generated_reply or {}).get("trends", []) if generated else [],
+        "activity": (message.generated_reply or {}).get("activity", []) if generated else [],
+        "general_knowledge": (message.generated_reply or {}).get("general_knowledge", False) if generated else False,
         "citations": [
             {
                 "source_id": item.id, "kind": item.kind, "title": item.title, "excerpt": item.text,
@@ -299,6 +302,8 @@ def add_message(
     conversation_id: UUID, payload: Question, request: Request, db: Database, account: CurrentAccount
 ):
     conversation = require_conversation(db, account.id, conversation_id, lock=True)
+    if request.app.state.settings.agent_enabled:
+        return agent_exchange(conversation, conversation_id, payload, request, db, account)
     scope, document_id, subject, query, missing = context(db, account.id, conversation_id, payload)
     provider = request.app.state.settings.ai_provider
     generating = provider in ("gemini", "groq")
@@ -407,5 +412,41 @@ def add_message(
     db.add_all([source_link(answer.id, item, rank) for rank, item in enumerate(evidence, 1)])
     response = {"user": response_message(user_message),
                 "assistant": include_inventory(db, account.id, response_message(answer, kind, evidence))}
+    db.commit()
+    return response
+
+
+
+def agent_exchange(conversation, conversation_id, payload, request, db, account):
+    from .health_agent import run
+    import logging
+    if payload.document_id:
+        document=db.scalar(owned_documents(account.id).where(Document.id==payload.document_id))
+        if document is None: raise HTTPException(404,"Report not found")
+    guarded=guardrail(payload.question,explain_reports=True)
+    if guarded not in ('urgent','unsafe_request'): guarded=None
+    evidence=[];result=None
+    if guarded:
+        kind=guarded
+    else:
+        try:
+            result,evidence=run(request.app.state.explainer,request.app.state.embedder,db,
+                account.id,conversation_id,payload.question,payload.document_id,payload.scope=='general')
+            kind='generated' if evidence else 'social'
+        except ModelUnavailable:
+            kind='ai_unavailable'
+        except SelectionError as error:
+            logging.getLogger(__name__).warning('Agent validation failed: %s',str(error))
+            kind='invalid_evidence'
+    scope='general' if payload.scope=='general' or not any(e.document_id for e in evidence) else 'records'
+    sequence=conversation.next_sequence;conversation.next_sequence+=2
+    user=ConversationMessage(conversation_id=conversation_id,sequence=sequence,role='user',
+        question=payload.question,scope=scope,document_context=payload.document_id,subject=payload.question)
+    answer=ConversationMessage(conversation_id=conversation_id,sequence=sequence+1,role='assistant',
+        answer_kind=kind,scope=scope,document_context=payload.document_id,prompt_version='langgraph-health-v1',
+        generated_reply=result,source_digest=generation.fingerprint(evidence) if result else None)
+    db.add_all([user,answer]);db.flush()
+    db.add_all([source_link(answer.id,e,i) for i,e in enumerate(evidence,1)])
+    response={'user':response_message(user),'assistant':response_message(answer,kind,evidence)}
     db.commit()
     return response

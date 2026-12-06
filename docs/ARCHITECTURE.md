@@ -1,0 +1,29 @@
+# VitaAI health intelligence
+
+React calls the same-origin FastAPI API. Account ownership is enforced in queries, file access and citation resolution. PostgreSQL/pgvector and private originals use Supabase; Redis carries Celery work. Uploads never enter the global reference corpus.
+
+## Document analysis
+
+Upload ? signature/type validation ? private original ? durable processing job ? native text/OCR ? configured multimodal AI ? typed analysis and clinical events ? source validation ? stored summary/results/index ? queued health insight. TXT supports native UTF-8 text. Original values, units, printed intervals and source pages are retained. Range flags are calculated from printed intervals. Optional corrections increment versions and invalidate affected derived content.
+
+Normalization uses a small reviewed alias catalog and explicit unit conversions. Unknown units, specimen differences, contextual differences, ambiguous dates, comparators and uncertain values are kept separate or excluded from numeric trends. This is not a complete LOINC/UCUM implementation.
+
+## Conversation graph
+
+LangGraph runs decide ? execute typed application tools ? optionally decide again ? answer. The model chooses history, private record search, latest results, biomarker history/comparison, care episodes, medications, recorded follow-ups and medical-reference retrieval. All tools bind the authenticated account; the model cannot supply another account ID. Up to six tool executions and two planning passes are allowed. Recent conversation context and a bounded report inventory support everyday terminology and topic changes.
+
+This uses schema-validated model-selected tool requests, not the provider's native function-calling protocol. There is no mid-turn graph checkpoint store. Persisted conversation messages, source fingerprints and citations support later retrieval and invalidation. Answer numbers and source IDs are checked against evidence, including equivalent numeric/date display and supported trend calculations. These checks do not establish clinical correctness.
+
+## Knowledge and model stages
+
+Document analysis, chat and embeddings are separately configurable. The tested economical generator is Gemini 3.1 Flash-Lite; local pinned MiniLM supplies embeddings. The current public reference corpus contains 3,308 indexed passages across 1,024 source URLs, chiefly NLM MedlinePlus summaries. It was ingested separately from patient records. There is no live PubMed, WHO or CDC browsing tool in the application. When retrieved references are insufficient, model general education is labeled as lacking verified references; fabricated citations are not supplied.
+
+## Derived patient content
+
+Versioned patient artifacts persist automatic health updates, patient-confirmed follow-ups, proposed/confirmed episode groups and visit briefs. Insight work uses a database-backed queue with leases and bounded recovery. Source digests stale old content after corrections, additions or deletion. Visit briefs reuse an up-to-date stored insight and add recorded history, measurements, patient questions and source filenames before PDF export. Proposed episode associations require patient review and are not diagnoses.
+
+## Cost and deployment boundaries
+
+A shared database ledger reserves a conservative maximum dollar cost before paid generation, with exact input token counting and a fixed maximum output size. Reservations are not actual billed usage and are never automatically refunded or reset. A separate call ceiling protects synthetic testing. Failed quota checks do not trigger endless retries.
+
+The system remains a synthetic educational demonstration. Raw scan diagnosis, prescribing, clinical validation, public hosting, operational capacity and disaster recovery are outside the verified result. See VALIDATION.md for observed failures and test limits, and THIRD_PARTY_NOTICES.md for adapted code attribution.

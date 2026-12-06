@@ -4,6 +4,7 @@ import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { useSession } from './session'
 import { Empty, ErrorMessage, Loading, PageHeading, useResource } from './ui'
 import { ReplyText } from './ReplyText'
+import { TrendChart } from './HealthPages'
 
 const HISTORY_LIMIT = 20
 
@@ -30,12 +31,14 @@ function Citation({ source }) {
     {source.publisher && <small>{source.publisher}{source.version && ' · ' + source.version}</small>}
     {source.uncertain && <strong className="citation-note">Uncertain extraction</strong>}
     {source.corrected && <strong className="citation-note">Patient correction</strong>}
-    <p>{source.excerpt}</p>
+    <details><summary>View supporting excerpt</summary><p>{source.excerpt}</p></details>
   </li>
 }
 
 function Message({ message }) {
   const user = message.role === 'user'
+  const grouped = [...new Map((message.citations || []).map(source => [source.document_id ? source.document_id + ':' + source.page : source.url || source.source_id, source])).values()]
+  const actions = {get_patient_summary:'Read recorded history',search_medical_records:'Searched your records',get_latest_results:'Checked latest results',get_biomarker_history:'Read dated measurements',compare_biomarker_history:'Compared measurements over time',get_care_episodes:'Reviewed dated clinical records',get_medication_history:'Checked recorded medications',get_pending_followups:'Read clinician instructions',search_medical_knowledge:'Searched medical references'}
   return <li className={'message ' + (user ? 'message-user' : 'message-assistant')}>
     <h3>{user ? 'You' : 'VitaAI'}</h3>
     {user ? <p>{message.question}</p> : <ReplyText text={message.answer} />}
@@ -47,8 +50,11 @@ function Message({ message }) {
     </ul>}
     {!user && message.document_id && ['report_processing', 'report_failed', 'report_no_match', 'imaging_no_report'].includes(message.status) &&
       <Link className="text-button" to={'/records/' + message.document_id}>Open report</Link>}
+    {message.trends?.map((series,i)=><details className="citation" key={i}><summary>{series.name} over time</summary><TrendChart series={series}/></details>)}
+    {message.general_knowledge && <small className="notice">Includes general educational information without retrieved references</small>}
+    {!!message.activity?.length && <details><summary>How this answer was prepared</summary><ul>{message.activity.map((a,i)=><li key={i}>{actions[a.tool] || 'Reviewed evidence'}</li>)}</ul></details>}
     {!!message.citations?.length && <ul className="citations" aria-label="Sources">
-      {message.citations.map((source, index) => <Citation key={source.source_id + ':' + index} source={source} />)}
+      {grouped.map((source, index) => <Citation key={source.source_id + ':' + index} source={source} />)}
     </ul>}
   </li>
 }

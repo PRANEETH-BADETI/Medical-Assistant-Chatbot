@@ -1,6 +1,18 @@
 # Synthetic validation
 
-## Architecture
+## Current 3.0 checks (2026-12-06)
+
+- Backend regression suite: 61 passed in 46.06 seconds; one dependency deprecation warning. These are local fixture tests, not clinical validation.
+- Frontend production build passed. Browser inspection used the actual port-5173 proxy, not a separate test backend.
+- Supabase-backed synthetic history: 33 initial files plus two later files; private cloud originals, dated trends, report summaries and cross-account denial exercised. One initial history-note schema failure was repaired and retried. Some narrative documents retain incomplete structured extraction; no universal extraction accuracy is claimed.
+- Live generated questions covered broad personal history, everyday blood-test wording, fever, PET education and later investigation results. A combined browser question failed citation validation; date-format equivalence and blood-panel retrieval were corrected. A subsequent live API answer passed in 6.81 seconds and its persisted response, source links and eight-point chart were then verified in the browser. That exact failed browser question was not rerun after the correction.
+- A separate two-report fictional profile verified duplicate upload reuse, account isolation and trend readings. Its generated answer initially failed numeric validation. The latest correction has local regression coverage; that held-out live answer was not rerun.
+- A cached visit brief was created in 0.56 seconds without a new generation call; both exported PDF pages were rendered and inspected, and the browser download succeeded. The visit-summary layout was inspected at 390px width.
+- The user stopped further paid tests at the existing 96-call ceiling ($0.848916 conservatively reserved of the $1 limit; actual billing was not measured). Automatic episode proposal generation remains unverified in the final live runtime. Broader extraction/retrieval benchmarks, production load, real inbox delivery, public deployment and backup restoration remain unverified.
+
+The remainder of this document records earlier isolated-demo checks, not current 3.0 acceptance claims.
+
+## Earlier architecture
 
 The built React client serves patient screens and calls same-origin `/api`. FastAPI authorizes each private resource and reads PostgreSQL and private file storage. Redis carries Celery tasks. A separate worker with Poppler and Tesseract extracts report text and lab rows, then indexes the owned report. The assistant combines PostgreSQL keyword and pgvector rankings, resolves citations against current evidence, and builds its default reply from the selected sources.
 

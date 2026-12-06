@@ -2,7 +2,17 @@
 
 Use a fresh Compose project and generated accounts and reports. The API, development mail inbox, and preview bind to loopback. The database and originals use named volumes. Keep those volumes and the environment file private.
 
-## Run the built demo locally
+## Existing Supabase-connected workspace
+
+Run `.\scripts\run.ps1` from the repository root, then open http://localhost:5173. This selects Compose project `vitaai-supabase-staging`, API 8013, and the Supabase override. It requires the existing ignored `.env`; never put service credentials in frontend variables. Keep older Compose projects stopped or separate rather than deleting their volumes.
+
+Required cloud configuration: SSL-enabled runtime `DATABASE_URL`, migration `MIGRATION_DATABASE_URL`, `SUPABASE_URL`, private `SUPABASE_STORAGE_BUCKET`, server-only `SUPABASE_STORAGE_KEY`, `SECRET_KEY`, and the selected model provider key/model IDs. Brevo uses `BREVO_API_KEY` and a verified `BREVO_FROM_EMAIL`. Configure `AI_PROVIDER=gemini`, `AI_AGENT_ENABLED=1`, and explicitly enable synthetic AI staging. MiniLM embeddings currently use Ollama through `RAG_MODEL_URL` with a pinned `SEMANTIC_MODEL_REVISION`; that endpoint must be reachable from the worker and API.
+
+The existing synthetic testing allowance uses `AI_TEST_BUDGET_USD=1` and a shared durable ledger. It cannot reset itself on container restart. Do not remove the guard, change its identity, or raise its ceiling to continue tests without authorization.
+
+For eventual hosting, deploy the client behind HTTPS with `/api` routed to FastAPI, run Celery worker and scheduler continuously, and provide a private Redis broker reachable by those services. Redis is used for background jobs even without response caching. Host the embedding service or deliberately replace/re-index its model. Supply secrets through the host's secret manager, set the exact HTTPS `CLIENT_ORIGIN`, run migrations separately, test Brevo inbox receipt, database/storage backup restoration, and tenant isolation. Supabase hosts database and originals; it does not host the entire Python/React/Redis runtime. No public deployment was performed.
+
+## Run an isolated local demo (alternative)
 
 1. Install Docker with Compose v2, Python 3.12, and Node.js 22.12 or later. For a fresh checkout without a root `.env`, run this command from the repository root. It creates the file without overwriting an existing one. Start with new database volumes so the initial PostgreSQL roles use those values.
 

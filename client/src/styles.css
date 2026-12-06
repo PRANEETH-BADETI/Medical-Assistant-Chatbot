@@ -158,3 +158,7 @@ details pre { margin-top: .65rem; }
 .range-legend { flex: 1; min-width: 200px; }
 .range-legend div { display: flex; justify-content: space-between; gap: 1rem; margin: .8rem 0; }
 .range-legend dd { font-weight: 700; }
+
+.biomarker-layout { display:grid; grid-template-columns:minmax(210px,.65fr) minmax(0,2fr);gap:1.2rem;align-items:start; }
+.biomarker-list { display:grid;gap:.5rem;margin-top:1rem;max-height:65vh;overflow:auto; }.biomarker-list button { text-align:left;display:grid;gap:.2rem;background:white;padding:1rem;border:1px solid var(--color-line);border-radius:14px; }.biomarker-list button.selected { background:#e2efe6;border-color:#83ad9b; }.trend-chart { width:100%;height:auto;max-height:270px;margin:1rem 0; }.table-scroll { overflow-x:auto; }.reading-table { width:100%;border-collapse:collapse;font-size:.88rem; }.reading-table td,.reading-table th { padding:.8rem;text-align:left;border-bottom:1px solid var(--color-line); }.reading-table small { display:block; }.eyebrow { font-size:.72rem;letter-spacing:.1em;font-weight:700;color:#547565; }.timeline-entry { margin-bottom:1rem;border-left:4px solid #86b6a0; }.recorded-events li { margin:1rem 0; }.account-link { display:flex;gap:.6rem;align-items:center;margin-top:auto; }
+@media(max-width:900px) { .biomarker-layout { grid-template-columns:1fr; }.biomarker-list { max-height:240px; }.chat-grid { grid-template-columns:1fr; }.history ul { display:flex;overflow-x:auto;gap:.5rem; }.history li { min-width:150px; } }

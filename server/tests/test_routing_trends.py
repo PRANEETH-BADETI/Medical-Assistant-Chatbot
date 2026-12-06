@@ -52,6 +52,7 @@ def test_trends_require_dated_certain_matching_units_and_owner(client):
         account=db.scalar(select(Account).where(Account.email==FIRST_EMAIL))
         other=db.scalar(select(Account).where(Account.email==SECOND_EMAIL))
         result=series(db,account.id)
-        assert len(result['series'])==1
+        assert len(result['series'])==2
+        assert {s['unit'] for s in result['series']} == {'mg/dL','mmol/L'}
         assert len(result['series'][0]['points'])==2
         assert series(db,other.id)['series']==[]

@@ -5,12 +5,8 @@ from decimal import Decimal, InvalidOperation
 from collections import defaultdict
 from sqlalchemy import select
 from .models import Document, DocumentPage, LabResult, PatientProfile
+from .normalization import normalize, report_day
 
-ALIASES = {"hemoglobin hb": "Hemoglobin", "hemoglobin": "Hemoglobin", "hb": "Hemoglobin",
-           "platelet count": "Platelets", "platelets": "Platelets", "plt": "Platelets",
-           "c reactive protein": "CRP", "crp": "CRP", "hba1c": "HbA1c",
-           "glycated hemoglobin": "HbA1c", "fasting blood glucose": "Fasting glucose",
-           "fasting glucose": "Fasting glucose"}
 
 def series(db, account_id):
     rows = db.execute(select(LabResult, DocumentPage.number, Document).join(DocumentPage,
@@ -23,26 +19,29 @@ def series(db, account_id):
     for lab, page, doc in rows:
         value = lab.correction or lab.extracted
         try:
-            day = date.fromisoformat((doc.report_date or "")[:10]).isoformat()
+            day = report_day(doc.report_date)
+            if not day: raise ValueError()
             raw = str(value.get("value", ""))
             if not re.fullmatch(r"[+-]?\d+(?:\.\d+)?", raw): raise ValueError()
-            number = float(Decimal(raw))
+            normalized = normalize(value)
+            number = normalized["numeric"]
+            if number is None: raise ValueError()
             if lab.uncertain and not lab.correction: raise ValueError()
-            unit = (value.get("unit") or "").strip()
+            unit = normalized["unit"]
             if not unit: raise ValueError()
         except (ValueError, InvalidOperation):
             excluded += 1
             continue
-        original = value.get("name", "")
-        key = re.sub(r"[^a-z0-9]+", " ", original.lower()).strip()
-        name = ALIASES.get(key, original)
-        groups[(name, unit)].append({"date": day, "value": raw, "numeric": number,
+        name = normalized["name"]
+        groups[(name, unit, normalized["specimen"], normalized["context"])].append({"date": day, "value": raw, "numeric": number, "canonical_value": normalized["canonical_value"],
+            "original_unit": value.get("unit"),
             "reference": value.get("reference"), "flag": value.get("range_flag"),
             "document_id": str(doc.id), "filename": doc.filename, "page": page})
     result = []
-    for (name, unit), points in sorted(groups.items()):
+    for (name, unit, specimen, context), points in sorted(groups.items()):
         points.sort(key=lambda p: (p["date"],p["document_id"]))
-        if len({p["date"] for p in points}) < 2: continue
-        delta = points[-1]["numeric"] - points[0]["numeric"]
-        result.append({"name": name, "unit": unit, "direction": "increased" if delta > 0 else "decreased" if delta < 0 else "unchanged", "points": points})
+        delta = float(Decimal(str(points[-1]["numeric"])) - Decimal(str(points[0]["numeric"])))
+        recent_delta=float(Decimal(str(points[-1]["numeric"]))-Decimal(str(points[-2]["numeric"]))) if len(points)>1 else None
+        result.append({"recent_change":recent_delta, "previous_value":points[-2]["canonical_value"] if len(points)>1 else None,"name": name, "unit": unit, "specimen": specimen, "context": context,
+                       "change": delta, "percentage_change": round(100*delta/points[0]["numeric"],2) if points[0]["numeric"] else None, "direction": "increased" if delta > 0 else "decreased" if delta < 0 else "unchanged", "points": points})
     return {"series": result, "excluded": excluded}

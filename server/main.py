@@ -11,7 +11,7 @@ from sqlalchemy import event, text
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import sessionmaker
 
-from .foundation import auth, conversations, records
+from .foundation import auth, conversations, records, intelligence
 from .foundation.answering import LocalModel
 from .foundation.database import create_database_engine
 from .foundation.gemini import Gemini
@@ -25,6 +25,7 @@ logger = logging.getLogger(__name__)
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
+    logging.basicConfig(level=logging.INFO)
     settings = settings or Settings.from_env()
     engine = create_database_engine(settings.database_url, pool_pre_ping=True, hide_parameters=True)
     if engine.dialect.name == "sqlite":
@@ -74,7 +75,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         except Exception as error:
             logger.error("Unhandled API error (%s)", type(error).__name__)
             response = JSONResponse({"detail": "Internal server error"}, status_code=500)
-        if request.url.path == "/overview" or request.url.path.startswith(("/auth/", "/documents", "/jobs/", "/conversations")):
+        if request.url.path == "/overview" or request.url.path.startswith(("/auth/", "/documents", "/jobs/", "/conversations", "/health-history", "/visit-briefs", "/followups", "/episodes")):
             response.headers["Cache-Control"] = "private, no-store"
         return response
 
@@ -99,7 +100,16 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             raise HTTPException(503, "Service dependencies unavailable") from None
         return {"status": "ready"}
 
+    @app.get("/runtime")
+    def runtime():
+        return {"version":"3.0", "database":"supabase" if __import__('os').getenv('VITAAI_DB_SCHEMA') else "local",
+                "storage":__import__('os').getenv('STORAGE_BACKEND','local'),
+                "agent":"langgraph" if settings.agent_enabled else "legacy",
+                "provider":settings.ai_provider,"model":getattr(app.state.explainer,'model',None),
+                "semantic_model":getattr(app.state.embedder,'model_id',None)}
+
     app.include_router(auth.router)
     app.include_router(records.router)
+    app.include_router(intelligence.router)
     app.include_router(conversations.router)
     return app
