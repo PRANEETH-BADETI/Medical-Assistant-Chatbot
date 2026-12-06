@@ -5,7 +5,7 @@ from uuid import UUID, uuid4
 import pytest
 from alembic import command
 from alembic.config import Config
-from sqlalchemy import create_engine, select
+from sqlalchemy import create_engine, select, text
 from sqlalchemy.orm import Session
 
 from server.foundation.answering import LocalModel, SelectionError, guardrail, validate_selection
@@ -192,16 +192,19 @@ def test_migration_indexes_existing_day_two_pages(database):
         patient = PatientProfile(account_id=account.id)
         db.add(patient)
         db.flush()
-        document = Document(patient_id=patient.id, filename="existing.pdf", status="ready")
-        db.add(document)
-        db.flush()
-        page = DocumentPage(document_id=document.id, text="Existing synthetic document text.", number=1,
+        document_id = uuid4()
+        db.execute(text(
+            "INSERT INTO vitaai_documents (id, patient_id, filename, status) "
+            "VALUES (:id, :patient_id, 'existing.pdf', 'ready')"
+        ), {"id": document_id.hex, "patient_id": patient.id.hex})
+        page = DocumentPage(document_id=document_id, text="Existing synthetic document text.", number=1,
                             method="native", uncertain=False)
         db.add(page)
         db.flush()
         page_id = page.id
     command.upgrade(config, "head")
     with Session(engine) as db:
+        assert db.get(Document, document_id).uploaded_at is None
         chunk = db.scalar(select(DocumentChunk).where(DocumentChunk.page_id == UUID(str(page_id))))
         assert chunk.text == "Existing synthetic document text."
         assert len(json.loads(chunk.embedding)) == 384

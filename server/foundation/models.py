@@ -1,3 +1,4 @@
+from time import time
 from uuid import UUID, uuid4
 
 from sqlalchemy import (
@@ -60,6 +61,7 @@ class Document(Base):
     media_type: Mapped[str | None] = mapped_column(String(32))
     kind: Mapped[str | None] = mapped_column(String(24))
     report_date: Mapped[str | None] = mapped_column(String(40))
+    uploaded_at: Mapped[int | None] = mapped_column(BigInteger, default=lambda: int(time()))
     deleted_at: Mapped[int | None] = mapped_column(BigInteger)
 
 

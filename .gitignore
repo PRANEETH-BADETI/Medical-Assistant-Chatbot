@@ -21,3 +21,7 @@ venv/
 
 # IDE files
 .idea/
+
+# Vite build and installed packages
+/client/node_modules/
+/client/dist/

@@ -15,7 +15,23 @@ python server/tests/smoke_compose.py
 
 The API and mail inbox bind to loopback. Open [the API documentation](http://127.0.0.1:8000/docs), [readiness](http://127.0.0.1:8000/ready), and [the Mailpit inbox](http://127.0.0.1:8025). `/health` checks the API process, while `/ready` also checks migrated database access and Redis. The migration service initializes the schema and exits. Use `docker compose stop` to stop the stack while preserving the database and originals.
 
-Register through `POST /auth/register` with an example.com address and a password of at least 12 characters. Read the six-digit code in the Mailpit inbox and submit it with the email to `POST /auth/verify`. Use form fields `username` and `password` at `POST /auth/login` to get a 30-minute bearer token. Swagger's **Authorize** dialog can obtain the token through the same login endpoint.
+## Patient interface
+
+With the backend running, install Node.js 22.12 or later and run:
+
+```sh
+cd client
+npm ci
+npm run dev
+```
+
+Open [VitaAI](http://127.0.0.1:5173). Create an account with an example.com address and a password of at least 12 characters. Read the six-digit code in [Mailpit](http://127.0.0.1:8025), verify your account, and sign in. The browser keeps the 30-minute token in memory, so reloading the tab requires signing in again.
+
+From **My records**, upload a synthetic document and wait for processing. Open the original or compare a lab result with its source page before submitting a correction. **Ask about this report** scopes a new conversation to that report. The Assistant also supports general questions, such as “What is a CBC?” Use **Settings** to find the report and conversation deletion controls or sign out.
+
+Run `npm run build` from `client/` to generate `client/dist/`. Use `npm run preview` to inspect the local build. Both local servers proxy `/api` to the loopback FastAPI service. For a different local API port, set `VITAAI_API_TARGET` in the shell before running Vite. In PowerShell, use `$env:VITAAI_API_TARGET = 'http://127.0.0.1:8010'`.
+
+Swagger's **Authorize** dialog uses the same login endpoint for direct API testing.
 
 ## Process a synthetic document
 
@@ -57,6 +73,6 @@ On macOS or Linux use `python3.12 -m venv server/.venv` and `server/.venv/bin/py
 - `server/main.py` is the FastAPI application factory. `server/foundation/` contains account verification, resource ownership, and private file storage.
 - `server/migrations/` holds the database migration and the Compose role bootstrap. The migration role creates the schema. The API connects with a non-superuser role.
 - `server/celery_app.py` defines the worker and scheduler. PostgreSQL owns job status and retry state, while Redis carries task messages.
-- `client/` retains the legacy Streamlit client for reference. Use the API documentation for the current backend.
+- `client/src/` is the React patient interface. The old Streamlit files are kept in `client/` for reference.
 
 The development migration creates `vitaai_*` tables. Legacy accounts and chat data would require a separately designed migration and are outside the current setup.

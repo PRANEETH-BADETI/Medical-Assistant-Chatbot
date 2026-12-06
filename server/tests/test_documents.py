@@ -119,6 +119,29 @@ def test_upload_size_signature_name_and_auth(client, monkeypatch):
     assert api.get("/documents", headers=owner).json() == []
 
 
+def test_search_and_recency_only_include_owned_reports(client, monkeypatch):
+    api, codes = client
+    owner = signup(api, codes, FIRST_EMAIL)
+    other = signup(api, codes, SECOND_EMAIL)
+    clock = iter([1000, 2000, 3000])
+    monkeypatch.setattr("server.foundation.models.time", lambda: next(clock))
+    older = upload(api, owner, filename="Older.pdf").json()["document"]
+    newer = upload(api, owner, filename="New_Report.pdf", data=report_pdf() + b"\n").json()
+    upload(api, other, filename="New_Report.pdf")
+
+    def reports(**params):
+        return api.get("/documents", headers=owner, params=params).json()
+
+    assert [item["uploaded_at"] for item in reports()] == [2000, 1000]
+    assert reports(q="NEW_") == [newer["document"]]
+    assert reports(q="%") == []
+    assert reports(status="ready") == []
+    assert reports(limit=1, offset=1) == [older]
+    path = f"/documents/{newer['document']['id']}"
+    assert api.get(path, headers=owner).json()["job"] == newer["job"]
+    assert api.get(path, headers=other).status_code == 404
+
+
 @pytest.mark.skipif(
     not shutil.which("pdfinfo") or not shutil.which("pdftotext"), reason="Poppler required",
 )

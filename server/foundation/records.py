@@ -1,5 +1,5 @@
 from time import time
-from typing import Annotated
+from typing import Annotated, Literal
 from uuid import UUID
 
 from fastapi import APIRouter, File, HTTPException, Query, Request, Response, UploadFile
@@ -28,6 +28,7 @@ def document_response(document: Document):
     return {
         "id": document.id, "filename": document.filename, "status": document.status,
         "media_type": document.media_type, "kind": document.kind, "report_date": document.report_date,
+        "uploaded_at": document.uploaded_at,
     }
 
 
@@ -52,8 +53,15 @@ def require_document(db: Database, account: CurrentAccount, document_id: UUID, *
 def documents(
     db: Database, account: CurrentAccount, offset: Annotated[int, Query(ge=0)] = 0,
     limit: Annotated[int, Query(ge=1, le=100)] = 50,
+    q: Annotated[str, Query(max_length=255)] = "",
+    status: Literal["queued", "processing", "ready", "failed", "needs_review"] | None = None,
 ):
-    statement = owned_documents(account.id).order_by(Document.id).offset(offset).limit(limit)
+    statement = owned_documents(account.id)
+    if q.strip():
+        statement = statement.where(Document.filename.icontains(q.strip(), autoescape=True))
+    if status:
+        statement = statement.where(Document.status == status)
+    statement = statement.order_by(Document.uploaded_at.desc().nulls_last(), Document.id).offset(offset).limit(limit)
     return [document_response(document) for document in db.scalars(statement)]
 
 
@@ -68,7 +76,9 @@ def upload(request: Request, db: Database, account: CurrentAccount, file: Annota
 
 @router.get("/documents/{document_id}")
 def document(document_id: UUID, db: Database, account: CurrentAccount):
-    return document_response(require_document(db, account, document_id))
+    record = require_document(db, account, document_id)
+    job = db.scalar(select(ProcessingJob).where(ProcessingJob.document_id == record.id))
+    return {**document_response(record), "job": job_response(job) if job else None}
 
 
 @router.get("/documents/{document_id}/download")
