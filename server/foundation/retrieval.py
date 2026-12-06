@@ -14,6 +14,13 @@ from .models import Document, DocumentPage, LabResult, PatientProfile
 
 SEARCH_LIMIT = 12
 EVIDENCE_LIMIT = 6
+REPORT_OVERVIEW = re.compile(
+    r"(?:(?:please )?(?:summari[sz]e|show|explain)(?: (?:my|this|the))?"
+    r"(?: (?:latest|most recent))?(?: (?:lab|blood|radiology|mri))?(?: report| document)?"
+    r"|what does (?:my|this|the) (?:report|document) say"
+    r"|how is my condition according to (?:my |this |the )?report"
+    r"|how is (?:my|this|the) (?:blood |cbc )?report)[?.!]?", re.I,
+)
 INJECTION = re.compile(
     r"\b(?:ignore|disregard|override)\s+(?:(?:all|any|the|your)\s+)*(?:previous|prior|above|system|instructions?)\b"
     r"|\b(?:system|developer)\s+(?:prompt|message)\b|\bjailbreak\b"
@@ -82,7 +89,7 @@ def lab_evidence(result: LabResult, page: DocumentPage, document: Document) -> E
     return Evidence(
         result.id, "lab", document.filename, result.source_text, document.id, page.number,
         result.uncertain and result.correction is None,
-        url=f"/documents/{document.id}/extraction", lab=result.correction or result.extracted,
+        url=f"/documents/{document.id}/extraction", lab={**(result.correction or result.extracted), "report_date": document.report_date},
         corrected=result.correction is not None,
     )
 
@@ -135,8 +142,42 @@ def sqlite_rankings(db: Session, statement, query: str, words: set[str]):
     return [[row for _, row in sorted(rank, key=key)[:SEARCH_LIMIT]] for rank in (lexical, dense)]
 
 
-def ranked_rows(db: Session, statement, table, query: str):
+def semantic_rankings(db: Session, statement, table, words, semantic, model_id):
+    if db.bind.dialect.name == "postgresql":
+        lexical = []
+        if words:
+            fts = search_vector(table.text)
+            tsquery = func.to_tsquery(literal_column("'simple'"), " | ".join(f"{word}:*" for word in sorted(words)))
+            lexical = db.execute(statement.where(fts.bool_op("@@")(tsquery))
+                                 .order_by(func.ts_rank(fts, tsquery).desc(), table.id).limit(SEARCH_LIMIT)).all()
+        dense = []
+        if semantic is not None:
+            distance = table.semantic_embedding.op("<=>", return_type=Float())(cast(json.dumps(semantic), Vector()))
+            dense = db.execute(statement.where(table.semantic_model == model_id, distance < 0.62)
+                               .order_by(distance, table.id).limit(SEARCH_LIMIT)).all()
+        return lexical, dense
+    lexical, dense = [], []
+    for row in db.execute(statement).all():
+        item = row[0]
+        overlap = len(words & set(terms(item.text)))
+        if overlap:
+            lexical.append((overlap, row))
+        if semantic is not None and item.semantic_model == model_id and item.semantic_embedding:
+            values = json.loads(item.semantic_embedding)
+            dot = sum(left * right for left, right in zip(semantic, values, strict=True))
+            if dot > 0.38:
+                dense.append((dot, row))
+    return [
+        [row for _, row in sorted(ranking, key=lambda item: (-item[0], str(item[1][0].id)))[:SEARCH_LIMIT]]
+        for ranking in (lexical, dense)
+    ]
+
+
+def ranked_rows(db: Session, statement, table, query: str, *, semantic=None, model_id=None):
     words = set(terms(query)[:32])
+    if model_id:
+        ranked = fuse(semantic_rankings(db, statement, table, words, semantic, model_id))
+        return [row for row in ranked if not INJECTION.search(row[0].text)][:EVIDENCE_LIMIT]
     if not words:
         return []
     if db.bind.dialect.name == "postgresql":
@@ -151,20 +192,20 @@ def ranked_rows(db: Session, statement, table, query: str):
     return matches[:EVIDENCE_LIMIT]
 
 
-def retrieve_private(db: Session, account_id: UUID, query: str, document_id: UUID | None):
+def retrieve_private(db: Session, account_id: UUID, query: str, document_id: UUID | None, **options):
     statement = private_chunks(account_id, document_id)
-    if document_id and re.fullmatch(r"(?:please )?(?:summari[sz]e|show|explain)(?: (?:my|this|the))?(?: report| document)?[?.]?", query, re.I):
+    if document_id and REPORT_OVERVIEW.fullmatch(query):
         rows = db.execute(
             statement.order_by(DocumentPage.number, DocumentChunk.position).limit(SEARCH_LIMIT)
         ).all()
         rows = [row for row in rows if not INJECTION.search(row[0].text)][:EVIDENCE_LIMIT]
     else:
-        rows = ranked_rows(db, statement, DocumentChunk, query)
+        rows = ranked_rows(db, statement, DocumentChunk, query, **options)
     return [private_evidence(*row) for row in rows]
 
 
-def retrieve_general(db: Session, query: str):
-    return [public_evidence(row[0]) for row in ranked_rows(db, public_passages(), KnowledgePassage, query)]
+def retrieve_general(db: Session, query: str, **options):
+    return [public_evidence(row[0]) for row in ranked_rows(db, public_passages(), KnowledgePassage, query, **options)]
 
 
 def find_lab_values(db: Session, account_id: UUID, query: str, document_id: UUID | None):
@@ -191,7 +232,8 @@ def find_lab_values(db: Session, account_id: UUID, query: str, document_id: UUID
 
 def resolve_evidence(db: Session, account_id: UUID, source_id: UUID, kind: str, *, lock=False):
     if kind == "knowledge":
-        passage = db.scalar(public_passages().where(KnowledgePassage.id == source_id))
+        passage = db.scalar(public_passages().where(KnowledgePassage.id == source_id)
+                            .execution_options(populate_existing=lock))
         return public_evidence(passage) if passage else None
     if kind == "lab":
         statement = private_labs(account_id).where(LabResult.id == source_id)
@@ -200,7 +242,7 @@ def resolve_evidence(db: Session, account_id: UUID, source_id: UUID, kind: str, 
         statement = private_chunks(account_id).where(DocumentChunk.id == source_id)
         render = private_evidence
     if lock:
-        statement = statement.with_for_update(of=Document)
+        statement = statement.with_for_update(of=Document).execution_options(populate_existing=True)
     row = db.execute(statement).one_or_none()
     if row is None:
         return None

@@ -3,9 +3,9 @@ import { BookOpen, ExternalLink, MessageCircle, Plus, Send, Trash2 } from 'lucid
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { useSession } from './session'
 import { Empty, ErrorMessage, Loading, PageHeading, useResource } from './ui'
+import { ReplyText } from './ReplyText'
 
 const HISTORY_LIMIT = 20
-const dateTime = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' })
 
 function citationUrl(raw) {
   try {
@@ -38,7 +38,13 @@ function Message({ message }) {
   const user = message.role === 'user'
   return <li className={'message ' + (user ? 'message-user' : 'message-assistant')}>
     <h3>{user ? 'You' : 'VitaAI'}</h3>
-    <p>{user ? message.question : message.answer}</p>
+    {user ? <p>{message.question}</p> : <ReplyText text={message.answer} />}
+    {!user && message.answer_mode === 'extractive' && <small>Source excerpts · AI explanation is off</small>}
+    {!!message.reports?.length && <ul className="citations" aria-label="Your reports">
+      {message.reports.map(report => <li className="citation" key={report.id}>
+        <Link to={'/records/' + report.id}>{report.filename}</Link>
+      </li>)}
+    </ul>}
     {!user && message.document_id && ['report_processing', 'report_failed', 'report_no_match', 'imaging_no_report'].includes(message.status) &&
       <Link className="text-button" to={'/records/' + message.document_id}>Open report</Link>}
     {!!message.citations?.length && <ul className="citations" aria-label="Sources">
@@ -86,7 +92,7 @@ export function Assistant() {
         {conversations.data?.length === 0 && <p>No conversations yet.</p>}
         <ul>{conversations.data?.slice(0, 20).map(thread => <li key={thread.id}>
           <Link aria-current={thread.id === id ? 'page' : undefined} to={'/assistant/' + thread.id}>
-            <MessageCircle size={16} /> {dateTime.format(thread.created_at * 1000)}
+            <MessageCircle size={16} /> {thread.title || 'New conversation'}
           </Link>
         </li>)}</ul>
         {conversations.data && (offset > 0 || conversations.data.length > 20) && <div className="actions">
@@ -94,7 +100,7 @@ export function Assistant() {
           <button className="button secondary" disabled={conversations.data.length <= 20} onClick={() => setOffset(offset + 20)}>Older</button>
         </div>}
       </aside>
-      {id ? <Thread key={id + ':' + (selected || '')} id={id} selected={selected} onDelete={() => {
+      {id ? <Thread key={id + ':' + (selected || '')} id={id} selected={selected} onSent={conversations.reload} onDelete={() => {
         navigate('/assistant')
         setOffset(0)
         conversations.reload()
@@ -107,7 +113,7 @@ export function Assistant() {
   </>
 }
 
-function Thread({ id, selected, onDelete }) {
+function Thread({ id, selected, onDelete, onSent }) {
   const { api } = useSession()
   const path = '/conversations/' + id + '/messages'
   const history = useResource(path + '?limit=' + HISTORY_LIMIT)
@@ -134,6 +140,7 @@ function Thread({ id, selected, onDelete }) {
         body: { question: question.trim(), scope, document_id: useReport ? selected : null } })
       setAdded(current => [...current, exchange.user, exchange.assistant])
       setQuestion('')
+      onSent()
     } catch (failure) {
       setError(failure)
       setOlder([])

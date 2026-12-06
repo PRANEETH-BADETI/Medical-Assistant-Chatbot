@@ -60,6 +60,7 @@ class Extraction:
     pages: list[Page]
     results: list[tuple[int, str, LabValues, bool]]
     needs_review: bool
+    analysis: dict | None = None
 
 
 def run_tool(deadline: float, *args: str) -> tuple[str, bool]:

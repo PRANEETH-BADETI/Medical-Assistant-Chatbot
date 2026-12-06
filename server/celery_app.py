@@ -5,13 +5,18 @@ from pathlib import Path
 from uuid import UUID
 
 from celery import Celery
-from sqlalchemy import create_engine, select
+from sqlalchemy import select
 from sqlalchemy.orm import sessionmaker
 
 from .foundation.ingestion import clean_orphans, purge_document
+from .foundation.database import create_database_engine
+from .foundation.document_ai import DocumentAnalyzer
+from .foundation.gemini import Gemini
+from .foundation.groq import Groq
 from .foundation.models import Document
 from .foundation.processing import jobs_to_dispatch, process_job
-from .foundation.storage import LocalStorage
+from .foundation.storage import configured_storage
+from .foundation.semantic import configured_embedder
 
 
 celery = Celery("vitaai", broker=os.getenv("REDIS_URL", "redis://127.0.0.1:6379/0"))
@@ -35,16 +40,33 @@ logger = logging.getLogger(__name__)
 
 @lru_cache(maxsize=1)
 def worker_resources():
-    engine = create_engine(os.environ["DATABASE_URL"], pool_pre_ping=True, hide_parameters=True)
-    storage = LocalStorage(Path(os.getenv("STORAGE_ROOT", "var/vitaai")))
+    engine = create_database_engine(os.environ["DATABASE_URL"], pool_pre_ping=True, hide_parameters=True)
+    storage = configured_storage(Path(os.getenv("STORAGE_ROOT", "var/vitaai")))
     return sessionmaker(engine), storage
 
 
-@celery.task(name="vitaai.process_document", soft_time_limit=95, time_limit=110)
+@lru_cache(maxsize=1)
+def worker_intelligence():
+    model = os.getenv("GEMINI_DOCUMENT_MODEL")
+    key = os.getenv("GEMINI_API_KEY")
+    mode = os.getenv("AI_PROVIDER")
+    staged = os.getenv("AI_SYNTHETIC_STAGING") == "1"
+    analyzer = None
+    if mode == "gemini" and (staged or os.getenv("GEMINI_SYNTHETIC_STAGING") == "1") and key and model:
+        analyzer = DocumentAnalyzer(Gemini(key, model))
+    if mode == "groq" and staged and os.getenv("GROQ_API_KEY"):
+        analyzer = DocumentAnalyzer(Groq(os.environ["GROQ_API_KEY"], os.getenv("GROQ_DOCUMENT_MODEL", "qwen/qwen3.8-27b")))
+    embedder = configured_embedder(os.getenv("RAG_MODEL_URL", "http://127.0.0.1:11434"),
+                                   os.getenv("SEMANTIC_MODEL", ""), os.getenv("SEMANTIC_MODEL_REVISION", ""))
+    return embedder, analyzer
+
+
+@celery.task(name="vitaai.process_document", soft_time_limit=125, time_limit=140)
 def process(document_job_id: str):
     try:
         sessions, storage = worker_resources()
-        process_job(sessions, storage, UUID(document_job_id))
+        embedder, analyzer = worker_intelligence()
+        process_job(sessions, storage, UUID(document_job_id), embedder=embedder, analyze=analyzer)
     except Exception as error:
         # The database lease makes a failed transaction eligible again after expiry.
         logger.warning("Document processing interrupted (%s)", type(error).__name__)

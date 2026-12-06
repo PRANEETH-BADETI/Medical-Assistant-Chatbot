@@ -1,9 +1,11 @@
 import hashlib
+import json
 import hmac
 import secrets
 import smtplib
 from email.message import EmailMessage
 from time import time
+from urllib.request import ProxyHandler, Request as HTTPRequest, build_opener
 from typing import Annotated
 from uuid import uuid4
 
@@ -70,11 +72,32 @@ def rate_limit(request: Request, operation: str, email: str, email_limit: int) -
 
 
 def deliver_code(settings, recipient: str, code: str) -> None:
+    content = f"Your verification code is {code}. It expires in 10 minutes."
+    if settings.email_provider == "brevo":
+        if not settings.brevo_api_key or not settings.brevo_from_email:
+            raise OSError("Brevo sender is not configured")
+        from .answering import NoRedirect
+
+        payload = {
+            "sender": {"name": "VitaAI", "email": settings.brevo_from_email},
+            "to": [{"email": recipient}], "subject": "VitaAI verification code", "textContent": content,
+        }
+        if settings.brevo_sandbox:
+            payload["headers"] = {"X-Sib-Sandbox": "drop"}
+        request = HTTPRequest("https://api.brevo.com/v3/smtp/email", data=json.dumps(payload).encode(),
+                              method="POST", headers={
+            "Content-Type": "application/json", "api-key": settings.brevo_api_key,
+            "User-Agent": "VitaAI-Integration/2.0",
+        })
+        with build_opener(ProxyHandler({}), NoRedirect).open(request, timeout=8):
+            return
+    if settings.email_provider != "mailpit":
+        raise OSError("Unknown email provider")
     message = EmailMessage()
     message["From"] = settings.mail_from
     message["To"] = recipient
     message["Subject"] = "VitaAI verification code"
-    message.set_content(f"Your verification code is {code}. It expires in 10 minutes.")
+    message.set_content(content)
     with smtplib.SMTP(settings.smtp_host, settings.smtp_port, timeout=5) as smtp:
         smtp.send_message(message)
 

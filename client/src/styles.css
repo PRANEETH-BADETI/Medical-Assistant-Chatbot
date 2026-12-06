@@ -68,6 +68,9 @@
 .activity-counts > div { padding: .9rem 1rem; }
 .activity-counts dt { color: var(--color-muted); }
 .activity-counts dd { font-size: 1.5rem; font-weight: 650; }
+.distribution { display: grid; gap: .6rem; }
+.distribution meter { width: 100%; accent-color: var(--color-pine); }
+.report-summary { white-space: pre-wrap; }
 .report-grid { grid-template-columns: minmax(0, 1fr) minmax(0, .9fr); }
 .report-grid > div { min-width: 0; }
 .chat-grid { grid-template-columns: minmax(170px, 235px) minmax(0, 1fr); }
@@ -112,6 +115,10 @@ details pre { margin-top: .65rem; }
 .message { padding: .8rem 1rem; border-radius: .8rem; background: #f0f5f1; overflow-wrap: anywhere; }
 .message-user { justify-self: end; width: fit-content; max-width: 90%; background: #e4f0e6; }
 .message p { white-space: pre-wrap; }
+.reply-text { display: grid; gap: .55rem; overflow-wrap: anywhere; }
+.reply-text h4 { font-weight: 650; }
+.reply-table { overflow-x: auto; }
+.reply-table th, .reply-table td { padding: .35rem .5rem; border: 1px solid var(--color-line); text-align: left; }
 .citations { display: grid; gap: .4rem; margin-top: .5rem; }
 .citation { background: white; border: 1px solid var(--color-line); border-radius: .55rem; padding: .6rem .75rem; }
 .citation small, .citation-note { display: block; font-size: .8rem; }
@@ -144,3 +151,10 @@ details pre { margin-top: .65rem; }
   .history { margin-bottom: 0; }
   .row-arrow { display: none; }
 }
+.range-distribution { display: flex; align-items: center; gap: 2rem; flex-wrap: wrap; }
+.range-donut { width: 132px; height: 132px; border-radius: 50%; display: grid; place-items: center; flex-shrink: 0; }
+.range-donut span { width: 100px; height: 100px; border-radius: 50%; background: white; display: flex; flex-direction: column; align-items: center; justify-content: center; font-size: .8rem; }
+.range-donut strong { font-size: 1.8rem; }
+.range-legend { flex: 1; min-width: 200px; }
+.range-legend div { display: flex; justify-content: space-between; gap: 1rem; margin: .8rem 0; }
+.range-legend dd { font-weight: 700; }

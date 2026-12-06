@@ -1,0 +1,14 @@
+services:
+  migrate:
+    environment:
+      DATABASE_URL: ${MIGRATION_DATABASE_URL:?Set MIGRATION_DATABASE_URL for Supabase}
+      VITAAI_DB_SCHEMA: vitaai
+    depends_on: !reset {}
+  api:
+    environment:
+      DATABASE_URL: ${DATABASE_URL:?Set DATABASE_URL for Supabase}
+      VITAAI_DB_SCHEMA: vitaai
+  worker:
+    environment:
+      DATABASE_URL: ${DATABASE_URL:?Set DATABASE_URL for Supabase}
+      VITAAI_DB_SCHEMA: vitaai

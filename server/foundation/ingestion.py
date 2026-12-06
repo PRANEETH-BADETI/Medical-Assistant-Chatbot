@@ -4,15 +4,15 @@ from time import time
 from uuid import UUID, uuid4
 
 from fastapi import HTTPException, UploadFile
-from sqlalchemy import select
+from sqlalchemy import or_, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from .models import Document, ProcessingJob
-from .storage import LocalStorage
+from .assistant_models import AnswerCitation, ConversationMessage, DocumentChunk
+from .models import Document, DocumentPage, LabResult, ProcessingJob
+from .storage import MAX_FILE_BYTES, Storage
 
 
-MAX_FILE_BYTES = 10 * 1024 * 1024
 MAX_REQUEST_BYTES = MAX_FILE_BYTES + 64 * 1024
 FORMATS = {
     ".pdf": ("application/pdf", b"%PDF-"),
@@ -20,6 +20,17 @@ FORMATS = {
     ".jpeg": ("image/jpeg", b"\xff\xd8\xff"),
     ".png": ("image/png", b"\x89PNG\r\n\x1a\n"),
 }
+
+
+def invalidate_generated_replies(db: Session, document_id: UUID) -> None:
+    pages = select(DocumentPage.id).where(DocumentPage.document_id == document_id)
+    linked = select(AnswerCitation.message_id).where(or_(
+        AnswerCitation.lab_result_id.in_(select(LabResult.id).where(LabResult.page_id.in_(pages))),
+        AnswerCitation.document_chunk_id.in_(select(DocumentChunk.id).where(DocumentChunk.page_id.in_(pages))),
+    ))
+    db.execute(update(ConversationMessage).where(
+        ConversationMessage.id.in_(linked), ConversationMessage.answer_kind == "generated",
+    ).values(answer_kind="source_removed", generated_reply=None, source_digest=None))
 
 
 def inspect_upload(upload: UploadFile) -> tuple[str, str, str]:
@@ -51,7 +62,7 @@ def inspect_upload(upload: UploadFile) -> tuple[str, str, str]:
     return filename, media_type, digest.hexdigest()
 
 
-def save_document(db: Session, storage: LocalStorage, patient_id: UUID, upload: UploadFile):
+def save_document(db: Session, storage: Storage, patient_id: UUID, upload: UploadFile):
     filename, media_type, checksum = inspect_upload(upload)
     same_content = select(Document).where(
         Document.patient_id == patient_id, Document.sha256 == checksum
@@ -86,7 +97,7 @@ def save_document(db: Session, storage: LocalStorage, patient_id: UUID, upload: 
     return existing, job
 
 
-def purge_document(db: Session, storage: LocalStorage, document_id: UUID) -> bool:
+def purge_document(db: Session, storage: Storage, document_id: UUID) -> bool:
     document = db.scalar(
         select(Document)
         .where(Document.id == document_id, Document.deleted_at.is_not(None))
@@ -103,16 +114,12 @@ def purge_document(db: Session, storage: LocalStorage, document_id: UUID) -> boo
     return True
 
 
-def clean_orphans(db: Session, storage: LocalStorage) -> None:
+def clean_orphans(db: Session, storage: Storage) -> None:
     # The grace period gives an in-flight upload time to publish its database transaction.
     cutoff = time() - 900
-    for path in storage.root.iterdir():
+    for document_id in storage.abandoned_candidates(cutoff):
         try:
-            if not path.is_file() or path.stat().st_mtime >= cutoff:
-                continue
-            if path.name.startswith(".upload-"):
-                path.unlink(missing_ok=True)
-            elif len(path.name) == 32 and db.get(Document, UUID(hex=path.name)) is None:
-                path.unlink(missing_ok=True)
-        except (ValueError, OSError):
+            if db.get(Document, document_id) is None:
+                storage.delete(document_id)
+        except OSError:
             continue

@@ -32,6 +32,15 @@ export function Status({ value }) {
   return <span className={'badge badge-' + value}>{statuses[value] || value}</span>
 }
 
+export function ReportStatus({ report }) {
+  const analysis = {
+    analyzed: 'Analyzed', partially_analyzed: 'Some fields uncertain', needs_review: 'Some fields uncertain',
+    ai_unavailable: 'AI analysis unavailable',
+    written_report_required: 'Scan image · limited interpretation', unreadable: 'Unreadable',
+  }[report.analysis_status]
+  return analysis ? <span className={'badge badge-' + report.status}>{analysis}</span> : <Status value={report.status} />
+}
+
 export function Empty({ icon: Icon = FileText, title, children }) {
   return <div className="empty"><span className="tile"><Icon size={22} aria-hidden="true" /></span>
     <h3>{title}</h3>{children && <p>{children}</p>}
@@ -46,7 +55,7 @@ export function DocumentList({ documents }) {
         <span className="row-name"><strong>{item.filename}</strong>
           <small>{item.uploaded_at ? formatDate(item.uploaded_at) : 'Upload date unavailable'}</small>
         </span>
-        <Status value={item.status} /><ArrowRight className="row-arrow" size={17} aria-hidden="true" />
+        <ReportStatus report={item} /><ArrowRight className="row-arrow" size={17} aria-hidden="true" />
       </Link>
     </li>)}
   </ul>

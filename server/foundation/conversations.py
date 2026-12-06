@@ -13,9 +13,10 @@ from .answering import (
 )
 from .assistant_models import AnswerCitation, Conversation, ConversationMessage
 from .dependencies import CurrentAccount, Database
+from . import generation, routing
 from .records import owned_documents
 from .models import Document
-from .retrieval import Evidence, find_lab_values, resolve_evidence, retrieve_general, retrieve_private
+from .retrieval import REPORT_OVERVIEW, Evidence, find_lab_values, resolve_evidence, retrieve_general, retrieve_private
 
 
 router = APIRouter(prefix="/conversations", tags=["assistant"])
@@ -29,6 +30,8 @@ NUMERIC = re.compile(
 )
 IMAGING = re.compile(r"\b(?:x[\s-]?rays?|mri|ct scan|radiolog\w*|brain)\b", re.I)
 SUMMARY = re.compile(r"^(?:please )?(?:summari[sz]e|show)(?:\b|$)", re.I)
+GREETING = re.compile(r"(?:hi|hey|hello)(?:[ ,]+how are you)?[!?.]*$", re.I)
+INVENTORY = re.compile(r"(?:what|which|list|show).{0,30}(?:reports|records|documents).{0,24}(?:uploaded|have|here)|(?:list|show) my (?:reports|records|documents)", re.I)
 ANSWER_CAP = 2
 
 
@@ -69,7 +72,16 @@ def context(db: Session, account_id: UUID, conversation_id: UUID, payload: Quest
         payload.scope == "auto" or payload.scope == prior.scope
     ) and (payload.document_id is None or payload.document_id == prior.document_context)
     document_id = payload.document_id or (prior.document_context if inherited else None)
-    if payload.document_id or (PERSONAL.search(payload.question) and payload.scope == "auto"):
+    if (document_id is None and payload.scope != "general"
+            and re.search(r"\b(?:latest|most recent)\b.{0,40}\b(?:report|record)\b", payload.question, re.I)):
+        recent = owned_documents(account_id).where(Document.status.in_(("ready", "needs_review")))
+        if re.search(r"\b(?:laboratory|lab|blood|cbc)\b", payload.question, re.I):
+            recent = recent.where(Document.kind == "lab_report")
+        elif IMAGING.search(payload.question):
+            recent = recent.where(Document.kind == "radiology_report")
+        document_id = db.scalar(recent.with_only_columns(Document.id)
+                                .order_by(Document.uploaded_at.desc().nulls_last(), Document.id).limit(1))
+    if document_id or (PERSONAL.search(payload.question) and payload.scope == "auto"):
         scope = "records"
     elif payload.scope != "auto":
         scope = payload.scope
@@ -87,6 +99,8 @@ def context(db: Session, account_id: UUID, conversation_id: UUID, payload: Quest
             return scope, document_id, subject, query, "report_processing"
         if document.status == "failed":
             return scope, document_id, subject, query, "report_failed"
+        if document.kind == "imaging_film":
+            return scope, document_id, subject, query, "imaging_no_report"
     return scope, document_id, subject, query, None
 
 
@@ -94,17 +108,30 @@ def choose_evidence(
     request: Request, db: Session, account_id: UUID, payload: Question,
     scope: str, document_id: UUID | None, query: str,
 ) -> tuple[str, list[Evidence]]:
-    if scope == "records":
+    generating = request.app.state.settings.ai_provider in ("gemini", "groq")
+    options = {"model_id": "lexical-only"} if generating else {}
+    embedder = request.app.state.embedder
+    if embedder:
+        try:
+            options = {"semantic": embedder.vectors([query])[0], "model_id": embedder.model_id}
+        except SelectionError:
+            options = {"model_id": embedder.model_id}
+    report_overview = document_id is not None and REPORT_OVERVIEW.fullmatch(payload.question)
+    if report_overview:
+        candidates = retrieve_private(db, account_id, payload.question, document_id)
+    elif scope == "records":
         labs = redact_unsafe_passages(find_lab_values(db, account_id, query, document_id))
         if len(labs) > 1:
             return "ambiguous", []
-        if len(labs) == 1:
+        if len(labs) == 1 and not generating:
             return "evidence", labs
-        if NUMERIC.search(payload.question):
+        if not generating and NUMERIC.search(payload.question):
             return "insufficient", []
-        candidates = retrieve_private(db, account_id, query, document_id)
+        candidates = labs + retrieve_private(db, account_id, query, document_id, **options)
+        if generating and payload.scope == "auto" and candidates:
+            candidates = candidates[:4] + retrieve_general(db, query, **options)[:2]
     else:
-        candidates = retrieve_general(db, query)
+        candidates = retrieve_general(db, query, **options)
     candidates = redact_unsafe_passages(candidates)
     if not candidates:
         if scope == "records" and IMAGING.search(payload.question):
@@ -113,6 +140,8 @@ def choose_evidence(
             return "report_no_match", []
         return "insufficient", []
     settings = request.app.state.settings
+    if generating:
+        return "evidence", candidates[:6]
     model = request.app.state.assistant_model
     if settings.rag_embedding_model and len(candidates) > 1:
         try:
@@ -128,7 +157,7 @@ def choose_evidence(
         except SelectionError:
             return "invalid_evidence", []
     else:
-        candidates = candidates[:ANSWER_CAP if SUMMARY.search(payload.question) else 1]
+        candidates = candidates[:ANSWER_CAP if report_overview or SUMMARY.search(payload.question) else 1]
     return ("evidence", candidates) if candidates else ("insufficient", [])
 
 
@@ -169,9 +198,20 @@ def response_message(message: ConversationMessage, kind=None, evidence=()):
     if message.role == "user":
         return {**response, "question": message.question}
     evidence = list(evidence)
+    generated = kind in ("generated", "social")
+    if generated:
+        saved = message.generated_reply
+        if not saved or message.source_digest != generation.fingerprint(evidence):
+            kind, evidence, generated = "source_removed", [], False
+        else:
+            evidence = [evidence[index - 1] for index in saved["positions"]]
     status = "needs_review" if kind == "evidence" and any(item.uncertain for item in evidence) else kind
     return {
-        **response, "status": status, "answer": answer_text(kind, evidence), "prompt_version": message.prompt_version,
+        **response, "status": status,
+        "answer": message.generated_reply["text"] if generated else answer_text(kind, evidence),
+        "answer_mode": "generated" if generated else "extractive" if kind == "evidence" else None,
+        "model": message.generated_reply.get("model") if generated else None,
+        "prompt_version": message.prompt_version,
         "citations": [
             {
                 "source_id": item.id, "kind": item.kind, "title": item.title, "excerpt": item.text,
@@ -182,6 +222,17 @@ def response_message(message: ConversationMessage, kind=None, evidence=()):
             for item in evidence
         ],
     }
+
+
+def include_inventory(db: Session, account_id: UUID, reply: dict) -> dict:
+    if reply.get("status") == "report_inventory":
+        records = db.scalars(owned_documents(account_id).order_by(
+            Document.uploaded_at.desc().nulls_last(), Document.id,
+        ).limit(6)).all()
+        reply["reports"] = [{"id": record.id, "filename": record.filename} for record in records]
+        if not records:
+            reply["answer"] = "You haven’t uploaded any reports yet."
+    return reply
 
 
 @router.post("", status_code=201)
@@ -197,11 +248,16 @@ def conversations(
     db: Database, account: CurrentAccount, offset: Annotated[int, Query(ge=0)] = 0,
     limit: Annotated[int, Query(ge=1, le=50)] = 20,
 ):
-    records = db.scalars(
-        select(Conversation).where(Conversation.account_id == account.id)
+    first_question = (select(ConversationMessage.question).where(
+        ConversationMessage.conversation_id == Conversation.id, ConversationMessage.role == "user",
+    ).order_by(ConversationMessage.sequence).limit(1).scalar_subquery())
+    records = db.execute(
+        select(Conversation, first_question).where(Conversation.account_id == account.id)
         .order_by(Conversation.created_at.desc(), Conversation.id).offset(offset).limit(limit)
     )
-    return [{"id": item.id, "created_at": item.created_at} for item in records]
+    return [{"id": item.id, "created_at": item.created_at,
+             "title": " ".join((question or "").split()[:8])[:64]}
+            for item, question in records]
 
 
 @router.delete("/{conversation_id}", status_code=204)
@@ -225,8 +281,8 @@ def messages(
     history = db.scalars(statement.order_by(ConversationMessage.sequence.desc()).limit(limit)).all()
     response = []
     for message in reversed(history):
-        if message.role == "user" or message.answer_kind != "evidence":
-            response.append(response_message(message, message.answer_kind))
+        if message.role == "user" or message.answer_kind not in ("evidence", "generated", "social"):
+            response.append(include_inventory(db, account.id, response_message(message, message.answer_kind)))
             continue
         citations = db.scalars(
             select(AnswerCitation).where(AnswerCitation.message_id == message.id).order_by(AnswerCitation.position)
@@ -234,7 +290,7 @@ def messages(
         evidence = redact_unsafe_passages([
             item for ref in citations if (item := resolve_evidence(db, account.id, *citation_source(ref)))
         ])
-        response.append(response_message(message, "evidence" if evidence else "source_removed", evidence))
+        response.append(response_message(message, message.answer_kind if evidence or message.answer_kind == "social" else "source_removed", evidence))
     return response
 
 
@@ -244,12 +300,77 @@ def add_message(
 ):
     conversation = require_conversation(db, account.id, conversation_id, lock=True)
     scope, document_id, subject, query, missing = context(db, account.id, conversation_id, payload)
-    guarded = guardrail(payload.question)
+    provider = request.app.state.settings.ai_provider
+    generating = provider in ("gemini", "groq")
+    guarded = guardrail(payload.question, explain_reports=generating)
+    generated_reply = source_digest = None
+    routed = None
+    routed_ids = []
+    if generating and not guarded:
+        try:
+            routed, routed_ids = routing.plan(request.app.state.explainer, db, account.id,
+                                              conversation_id, payload.question, payload.document_id)
+            scope = routed.intent if routed.intent != "social" else "general"
+            query = routed.query
+            if scope == "general":
+                document_id, missing = None, None
+            elif routed_ids:
+                document_id, missing = None, None
+        except (ModelUnavailable, SelectionError):
+            pass
     if guarded or missing:
         kind, evidence = guarded or missing, []
         subject = None
+    elif (routed and routed.intent == "social") or GREETING.fullmatch(payload.question) or (payload.scope != "general" and INVENTORY.search(payload.question)):
+        kind, evidence, subject = "greeting" if (routed and routed.intent == "social") or GREETING.fullmatch(payload.question) else "report_inventory", [], None
+        if generating and kind == "greeting":
+            try:
+                result = generation.greet(request.app.state.explainer, payload.question)
+                generated_reply = result
+                source_digest = generation.fingerprint([])
+                kind = "social"
+            except ModelUnavailable:
+                kind = "ai_unavailable"
+            except SelectionError:
+                kind = "invalid_evidence"
+
     else:
-        kind, selected = choose_evidence(request, db, account.id, payload, scope, document_id, query)
+        if routed and scope == "records" and routed_ids:
+            from .retrieval import private_labs, lab_evidence
+            selected = []
+            for identifier in routed_ids:
+                if routed.overview:
+                    selected.extend(retrieve_private(db, account.id, "summarize report", identifier)[:1])
+                    selected.extend(lab_evidence(*row) for row in db.execute(private_labs(account.id, identifier)).all()[:12])
+                else:
+                    selected.extend(retrieve_private(db, account.id, query, identifier)[:2])
+            selected = redact_unsafe_passages(selected)[:40]
+            selected += retrieve_general(db, query)[:2]
+            kind = "evidence" if selected else "insufficient"
+        elif routed and scope == "records" and not routed_ids:
+            kind, selected = "insufficient", []
+        else:
+            kind, selected = choose_evidence(request, db, account.id, payload, scope, document_id, query)
+        if generating and kind == "evidence":
+            explainer = request.app.state.explainer
+            try:
+                if explainer is None:
+                    raise ModelUnavailable("No hosted generator is enabled")
+                history = db.scalars(select(ConversationMessage.question).where(
+                    ConversationMessage.conversation_id == conversation_id, ConversationMessage.role == "user",
+                    ConversationMessage.scope == scope, ConversationMessage.document_context == document_id,
+                ).order_by(ConversationMessage.sequence.desc()).limit(3)).all()
+                result = generation.explain(explainer, payload.question, list(reversed(history)), selected)
+                if result["positions"]:
+                    result["model"] = getattr(explainer, "model", None)
+                    generated_reply, source_digest = result, generation.fingerprint(selected)
+                    kind = "generated"
+                else:
+                    kind, selected = "insufficient", []
+            except ModelUnavailable:
+                kind, selected = "ai_unavailable", []
+            except SelectionError:
+                kind, selected = "invalid_evidence", []
         resolved = {}
         # Revalidate ownership after inference and lock multiple documents in a consistent order.
         for original in sorted(selected, key=lambda item: (str(item.document_id), str(item.id))):
@@ -261,8 +382,12 @@ def add_message(
         ])
         if selected and len(evidence) != len(selected):
             kind, evidence = "source_removed", []
+        if kind == "generated" and source_digest != generation.fingerprint(evidence):
+            kind, evidence = "source_removed", []
+        if kind != "generated":
+            generated_reply = source_digest = None
     if evidence and scope == "records" and document_id is None:
-        source_documents = {item.document_id for item in evidence}
+        source_documents = {item.document_id for item in evidence if item.document_id}
         if len(source_documents) == 1:
             document_id = next(iter(source_documents))
     sequence = conversation.next_sequence
@@ -273,11 +398,14 @@ def add_message(
     )
     answer = ConversationMessage(
         conversation_id=conversation.id, sequence=sequence + 1, role="assistant", answer_kind=kind,
-        scope=scope, document_context=document_id, prompt_version=PROMPT_VERSION,
+        scope=scope, document_context=document_id,
+        prompt_version=f"{provider}:{generation.PROMPT_VERSION}" if generating else PROMPT_VERSION,
+        generated_reply=generated_reply, source_digest=source_digest,
     )
     db.add_all([user_message, answer])
     db.flush()
     db.add_all([source_link(answer.id, item, rank) for rank, item in enumerate(evidence, 1)])
-    response = {"user": response_message(user_message), "assistant": response_message(answer, kind, evidence)}
+    response = {"user": response_message(user_message),
+                "assistant": include_inventory(db, account.id, response_message(answer, kind, evidence))}
     db.commit()
     return response

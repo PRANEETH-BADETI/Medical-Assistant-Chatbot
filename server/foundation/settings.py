@@ -16,6 +16,19 @@ class Settings:
     rag_model_url: str = "http://127.0.0.1:11434"
     rag_answer_model: str = ""
     rag_embedding_model: str = ""
+    ai_provider: str = "extractive"
+    gemini_api_key: str = ""
+    gemini_chat_model: str = ""
+    gemini_synthetic_staging: bool = False
+    ai_synthetic_staging: bool = False
+    groq_api_key: str = ""
+    groq_chat_model: str = "openai/gpt-oss-20b"
+    semantic_model: str = ""
+    semantic_model_revision: str = ""
+    email_provider: str = "mailpit"
+    brevo_api_key: str = ""
+    brevo_from_email: str = ""
+    brevo_sandbox: bool = False
 
     @classmethod
     def from_env(cls):
@@ -34,4 +47,17 @@ class Settings:
             rag_model_url=os.getenv("RAG_MODEL_URL", "http://127.0.0.1:11434"),
             rag_answer_model=os.getenv("RAG_ANSWER_MODEL", ""),
             rag_embedding_model=os.getenv("RAG_EMBEDDING_MODEL", ""),
+            ai_provider=os.getenv("AI_PROVIDER", "extractive"),
+            gemini_api_key=os.getenv("GEMINI_API_KEY", ""),
+            gemini_chat_model=os.getenv("GEMINI_CHAT_MODEL", ""),
+            gemini_synthetic_staging=os.getenv("GEMINI_SYNTHETIC_STAGING") == "1",
+            ai_synthetic_staging=os.getenv("AI_SYNTHETIC_STAGING") == "1",
+            groq_api_key=os.getenv("GROQ_API_KEY", ""),
+            groq_chat_model=os.getenv("GROQ_CHAT_MODEL", "openai/gpt-oss-20b"),
+            semantic_model=os.getenv("SEMANTIC_MODEL", ""),
+            semantic_model_revision=os.getenv("SEMANTIC_MODEL_REVISION", ""),
+            email_provider=os.getenv("EMAIL_PROVIDER", "mailpit"),
+            brevo_api_key=os.getenv("BREVO_API_KEY", ""),
+            brevo_from_email=os.getenv("BREVO_FROM_EMAIL", ""),
+            brevo_sandbox=os.getenv("BREVO_SANDBOX") == "1",
         )

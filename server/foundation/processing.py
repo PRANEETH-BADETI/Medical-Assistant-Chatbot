@@ -3,19 +3,21 @@ from dataclasses import dataclass
 from time import time
 from uuid import UUID, uuid4
 
-from sqlalchemy import select
+from sqlalchemy import delete, select
 from sqlalchemy.orm import Session, sessionmaker
 
 from .assistant_models import DocumentChunk
+from .answering import SelectionError
 from .embeddings import page_passages, vector_literal
 from .extraction import Extraction, ExtractionError, extract_document
+from .ingestion import invalidate_generated_replies
 from .models import Document, DocumentPage, LabResult, ProcessingJob
-from .storage import LocalStorage
+from .storage import Storage
 
 
 logger = logging.getLogger(__name__)
 MAX_ATTEMPTS = 3
-LEASE_SECONDS = 135
+LEASE_SECONDS = 160
 DISPATCH_GRACE_SECONDS = 30
 
 
@@ -61,9 +63,17 @@ def claim(sessions: sessionmaker, job_id: UUID) -> Attempt | None:
         return Attempt(document.id, token, document.media_type or "")
 
 
-def persist_extraction(db: Session, document: Document, result: Extraction) -> None:
+def persist_extraction(db: Session, document: Document, result: Extraction, semantic=None) -> None:
+    prior_pages = select(DocumentPage.id).where(DocumentPage.document_id == document.id).limit(1)
+    if db.scalar(prior_pages) is not None:
+        if result.analysis and result.analysis.get("retryable"):
+            document.analysis = result.analysis
+            return
+        invalidate_generated_replies(db, document.id)
+        db.execute(delete(DocumentPage).where(DocumentPage.document_id == document.id))
     document.kind = result.kind
     document.report_date = result.report_date
+    document.analysis = result.analysis
     page_ids = {}
     for page in result.pages:
         page_id = uuid4()
@@ -74,10 +84,14 @@ def persist_extraction(db: Session, document: Document, result: Extraction) -> N
         ))
     db.flush()
     for page in result.pages:
+        if result.kind in ("imaging_film", "unreadable"):
+            break
         for position, passage in enumerate(page_passages(page.text)):
             db.add(DocumentChunk(
                 page_id=page_ids[page.number], position=position, text=passage,
                 embedding=vector_literal(passage),
+                semantic_model=semantic[0] if semantic and passage in semantic[1] else None,
+                semantic_embedding=semantic[1].get(passage) if semantic else None,
             ))
     for number, source_text, values, uncertain in result.results:
         db.add(LabResult(
@@ -88,7 +102,7 @@ def persist_extraction(db: Session, document: Document, result: Extraction) -> N
 
 def finish(
     sessions: sessionmaker, job_id: UUID, attempt: Attempt,
-    result: Extraction | None, error: ExtractionError | None,
+    result: Extraction | None, error: ExtractionError | None, semantic=None,
 ) -> None:
     with sessions.begin() as db:
         document = lock_document(db, job_id)
@@ -107,24 +121,35 @@ def finish(
             else:
                 job.status = "failed"
         elif result is not None:
-            persist_extraction(db, document, result)
+            persist_extraction(db, document, result, semantic)
             job.status = "needs_review" if result.needs_review else "ready"
         document.status = job.status
 
 
-def process_job(sessions: sessionmaker, storage: LocalStorage, job_id: UUID) -> None:
+def process_job(sessions: sessionmaker, storage: Storage, job_id: UUID, *, embedder=None, analyze=None) -> None:
     attempt = claim(sessions, job_id)
     if attempt is None:
         return
     try:
-        result = extract_document(storage.path(attempt.document_id), attempt.media_type)
+        with storage.materialize(attempt.document_id) as path:
+            result = extract_document(path, attempt.media_type)
+            if analyze:
+                result = analyze(path, attempt.media_type, result)
     except ExtractionError as error:
         finish(sessions, job_id, attempt, None, error)
     except Exception as error:
         logger.warning("Unexpected extraction error (%s)", type(error).__name__)
         finish(sessions, job_id, attempt, None, ExtractionError("processing_error", retryable=True))
     else:
-        finish(sessions, job_id, attempt, result, None)
+        semantic = None
+        if embedder:
+            passages = list(dict.fromkeys(passage for page in result.pages for passage in page_passages(page.text)))[:40]
+            try:
+                vectors = embedder.literals(passages) if passages else []
+                semantic = embedder.model_id, dict(zip(passages, vectors, strict=True))
+            except SelectionError as error:
+                logger.warning("Semantic indexing will require backfill (%s)", type(error).__name__)
+        finish(sessions, job_id, attempt, result, None, semantic)
 
 
 def jobs_to_dispatch(sessions: sessionmaker) -> list[UUID]:

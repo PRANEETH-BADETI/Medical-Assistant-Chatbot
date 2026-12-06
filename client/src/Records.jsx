@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { ArrowLeft, ChevronLeft, ChevronRight, Download, FileText, MessageCircle, Search, Trash2, Upload } from 'lucide-react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { useSession } from './session'
-import { DocumentList, Empty, ErrorMessage, Loading, PageHeading, Status, statuses, useResource } from './ui'
+import { DocumentList, Empty, ErrorMessage, Loading, PageHeading, ReportStatus, statuses, useResource } from './ui'
 
 const PAGE_SIZE = 20
 const fileTypes = ['application/pdf', 'image/jpeg', 'image/png']
@@ -272,7 +272,7 @@ function Report({ id }) {
     <ErrorMessage error={document.error} retry={document.refresh} />
     {!record && !document.error && <Loading />}
     {record && <>
-      <PageHeading title={record.filename} action={<Status value={record.status} />}>
+      <PageHeading title={record.filename} action={<ReportStatus report={record} />}>
         {[record.kind?.replaceAll('_', ' '), record.report_date].filter(Boolean).join(' · ')}
       </PageHeading>
       <div className="actions report-actions">
@@ -297,6 +297,28 @@ function Report({ id }) {
           {extraction.pending && <Loading>Loading extracted results…</Loading>}
           <ErrorMessage error={extraction.error} retry={extraction.reload} />
           {extraction.data && <>
+            {extraction.data.analysis?.status === 'written_report_required' && <p className="notice">
+              This upload appears to be a scan image. A radiologist’s written findings help explain its clinical meaning. The image alone does not support a reliable diagnosis here.
+            </p>}
+            {extraction.data.analysis?.status === 'unreadable' && <p className="notice">
+              The document was unreadable. Try uploading a sharper photo or a PDF copy.
+            </p>}
+            {extraction.data.analysis?.note && <p className="notice">{extraction.data.analysis.note}</p>}
+            {record.job && extraction.data.can_retry_analysis &&
+              <button className="button secondary" disabled={busy} onClick={() => act(false)}>Retry analysis</button>}
+            {extraction.data.analysis?.summary && <section className="panel section">
+              <h2>AI report explanation</h2>
+              <p className="report-summary">{extraction.data.analysis.summary}</p>
+            </section>}
+            {extraction.data.analysis?.findings?.length > 0 && <section className="panel section">
+              <h2>Recorded information</h2>
+              <ul className="result-list">{extraction.data.analysis.findings.map((item, index) =>
+                <li className="result" key={item.page + ':' + index}>
+                  <strong>{item.label}</strong><p>{item.value}</p>
+                  {item.uncertain && <small>Uncertain extraction</small>}
+                  <Link to={'?page=' + item.page + '#page-' + item.page}>Page {item.page}</Link>
+                </li>)}</ul>
+            </section>}
             {record.status === 'needs_review' && <p className="notice">
               Extracted text may be incomplete. You can ask about the report now and correct any result you spot.
             </p>}

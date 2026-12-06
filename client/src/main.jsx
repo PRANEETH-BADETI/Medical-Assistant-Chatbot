@@ -7,6 +7,7 @@ import { Records, ReportRoute } from './Records'
 import { SessionProvider, useSession } from './session'
 import { Brand, DocumentList, Empty, ErrorMessage, Loading, PageHeading, formatDate, useResource } from './ui'
 import './styles.css'
+import { HealthOverview } from './HealthOverview'
 
 const navigation = [
   ['/', 'Overview', House], ['/records', 'My records', FileText],
@@ -43,11 +44,7 @@ function Dashboard() {
     </section>
     {overview.pending && <Loading>Loading activity…</Loading>}
     <ErrorMessage error={overview.error} retry={overview.reload} />
-    {overview.data && <dl className="activity-counts" aria-label="Workspace activity">
-      <div className="panel"><dt>Reports</dt><dd>{overview.data.reports}</dd></div>
-      <div className="panel"><dt>Processing</dt><dd>{overview.data.processing}</dd></div>
-      <div className="panel"><dt>Conversations</dt><dd>{overview.data.conversations}</dd></div>
-    </dl>}
+    {overview.data && <HealthOverview data={overview.data} />}
     <div className="dashboard-grid">
       <section className="panel section">
         <div className="section-head"><h2>Recent reports</h2><Link to="/records">View records <ArrowRight size={15} /></Link></div>
@@ -62,7 +59,7 @@ function Dashboard() {
         {conversations.data && (conversations.data.length ? <ul className="row-list">
           {conversations.data.map(item => <li key={item.id}>
             <Link to={'/assistant/' + item.id} className="list-row"><span className="tile"><MessageCircle size={18} /></span>
-              <strong className="row-name">{formatDate(item.created_at)}</strong><ArrowRight size={16} className="row-arrow" /></Link>
+              <strong className="row-name">{item.title || formatDate(item.created_at)}</strong><ArrowRight size={16} className="row-arrow" /></Link>
           </li>)}
         </ul> : <Empty icon={MessageCircle} title="No conversations yet" />)}
       </section>

@@ -21,6 +21,35 @@ def upload(api, token, data=None, filename="synthetic.pdf", media="application/p
     )
 
 
+def test_retry_analysis_replaces_pages_without_creating_another_report(client):
+    api, codes = client
+    owner = signup(api, codes, FIRST_EMAIL)
+    other = signup(api, codes, SECOND_EMAIL)
+    receipt = upload(api, owner).json()
+    document_id = receipt["document"]["id"]
+    job_id = receipt["job"]["id"]
+    sessions = api.app.state.sessions
+    storage = api.app.state.storage
+    job = f"/jobs/{job_id}"
+    path = f"/documents/{document_id}/extraction"
+
+    def parser_only(*args):
+        return Extraction("unknown", None, [Page(1, "Synthetic fallback", "native", True)], [], True,
+                          {"status": "partially_analyzed", "retryable": True})
+
+    processing.process_job(sessions, storage, UUID(job_id), analyze=parser_only)
+    assert api.get(path, headers=owner).json()["can_retry_analysis"] is True
+    assert api.post(f"{job}/retry", headers=other).status_code == 404
+    assert api.post(f"{job}/retry", headers=owner).json()["status"] == "queued"
+    processing.process_job(sessions, storage, UUID(job_id))
+    result = api.get(path, headers=owner).json()
+    assert result["document"]["id"] == document_id
+    assert result["can_retry_analysis"] is False
+    assert len(result["pages"]) == 1 and "Laboratory" in result["pages"][0]["text"]
+    assert result["results"][0]["extracted"]["value"] == "01.20"
+    assert api.post(f"{job}/retry", headers=owner).status_code == 409
+
+
 @pytest.mark.parametrize(
     ("value", "reference", "expected"),
     [

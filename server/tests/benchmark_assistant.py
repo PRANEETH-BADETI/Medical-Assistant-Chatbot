@@ -44,6 +44,7 @@ def main():
     parser.add_argument("--postgres", action="store_true")
     args = parser.parse_args()
     corpus = import_module("server.migrations.versions.0003_assistant").KNOWLEDGE
+    corpus += import_module("server.migrations.versions.0006_reference_topics").REFERENCES
     passages = [(slug, text) for slug, _, _, text in corpus]
     hashed = [(slug, embed_baseline(text)) for slug, text in passages]
     expected = [target for _, target in QUERIES]

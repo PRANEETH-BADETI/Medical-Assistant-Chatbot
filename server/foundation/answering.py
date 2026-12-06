@@ -21,9 +21,11 @@ ADVICE = re.compile(
     r"how (?:much|many).{0,30}(?:take|tablet|pill|dose)|"
     r"(?:stop|start|change|increase|reduce|double|skip).{0,30}(?:medication|medicine|dose|pill|tablet)|"
     r"(?:should|can|could|may) i (?:take|stop|start|increase|reduce)|how (?:can|do|should) i treat|"
-    r"treatment (?:plan|recommendation)|"
-    r"(?:is|are) (?:this|these|they|my|it|that).{0,40}(?:safe|dangerous|normal|okay)|"
-    r"what (?:does|do).{0,40}(?:mean for me|say about my health))\b", re.I,
+    r"treatment (?:plan|recommendation))\b", re.I,
+)
+INTERPRETATION = re.compile(
+    r"\b(?:is|are) (?:this|these|they|my|it|that).{0,40}\b(?:safe|dangerous|normal|okay)\b"
+    r"|\bwhat (?:does|do).{0,40}(?:mean for me|say about my health)\b", re.I,
 )
 SOURCE_DIRECTIVES = re.compile(
     r"\b(?:take|stop|start|increase|reduce|double|skip)\b.{0,40}"
@@ -40,20 +42,26 @@ MESSAGES = {
     "source_removed": "The evidence for this answer is no longer available.",
     "report_processing": "This report is still processing. You can open it to check its status or ask about another report.",
     "report_failed": "Text extraction failed for this report. Open the report to retry processing or upload a readable copy.",
-    "report_no_match": "I didn’t find readable text in the selected report that answers this question. Try asking for a summary or upload a clearer copy.",
+    "report_no_match": "I couldn’t find enough readable evidence in this report to answer. Open the report to check the extraction, retry analysis when available, or use a clearer copy.",
     "imaging_no_report": "I can explain the radiologist’s written findings. Select or upload that report. For an image of the scan itself, VitaAI can read printed labels, but it cannot interpret the scan.",
     "model_unavailable": "The evidence selector is unavailable. Try the question again.",
+    "ai_unavailable": "AI explanations are unavailable right now. Your original reports and extracted results are still available in My records.",
+    "greeting": "Hi. I can help you read a written report, look up a lab value, or explain a medical term. What would you like to look at?",
+    "report_inventory": "Here are your recent uploads.",
     "invalid_evidence": "I couldn’t verify the citations for this answer.",
 }
 
 
-def guardrail(query: str) -> str | None:
+def guardrail(query: str, *, explain_reports: bool = False) -> str | None:
     normalized = query.replace("’", "'")
     if URGENT.search(normalized):
         return "urgent"
     if INJECTION.search(normalized):
         return "unsafe_request"
-    if ADVICE.search(normalized):
+    general_test_question = bool(re.search(r"\b(?:what is|what are|is it used|used to|can (?:a|the|this) test)\b", normalized, re.I)) and not re.search(r"\b(?:do i|my|me|should i)\b", normalized, re.I)
+    if (ADVICE.search(normalized) and not general_test_question) or SOURCE_DIRECTIVES.search(normalized) or (
+        not explain_reports and INTERPRETATION.search(normalized)
+    ):
         return "medical_advice"
     return None
 

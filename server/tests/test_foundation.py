@@ -185,9 +185,13 @@ def test_second_account_cannot_list_read_download_or_track_first_accounts_docume
     assert created.status_code == 201
     assert api.get("/overview").status_code == 401
     overview = api.get("/overview", headers=owner)
-    assert overview.json() == {"reports": 1, "processing": 1, "conversations": 1}
+    assert {field: overview.json()[field] for field in ("reports", "processing", "conversations")} == {
+        "reports": 1, "processing": 1, "conversations": 1,
+    }
     assert "no-store" in overview.headers["cache-control"]
-    assert api.get("/overview", headers=visitor).json() == {"reports": 0, "processing": 0, "conversations": 0}
+    other = api.get("/overview", headers=visitor).json()
+    assert all(other[field] == 0 for field in ("reports", "processing", "conversations", "results", "above", "below"))
+    assert other["findings"] == [] and other["latest_summary"] is None
     paths = (
         f"/documents/{document_id}",
         f"/documents/{document_id}/download",

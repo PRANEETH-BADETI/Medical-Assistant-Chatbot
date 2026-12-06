@@ -1,7 +1,7 @@
 from uuid import UUID, uuid4
 
 from sqlalchemy import (
-    BigInteger, Boolean, CheckConstraint, ForeignKey, Index, Integer, String, Text,
+    BigInteger, Boolean, CheckConstraint, ForeignKey, Index, Integer, JSON, String, Text,
     UniqueConstraint, Uuid, func, literal_column,
 )
 from sqlalchemy.orm import Mapped, mapped_column
@@ -39,6 +39,8 @@ class DocumentChunk(Base):
     position: Mapped[int] = mapped_column(Integer)
     text: Mapped[str] = mapped_column(Text)
     embedding: Mapped[str] = mapped_column(EMBEDDING_TYPE)
+    semantic_embedding: Mapped[str | None] = mapped_column(EMBEDDING_TYPE)
+    semantic_model: Mapped[str | None] = mapped_column(String(160))
 
 
 class KnowledgePassage(Base):
@@ -54,6 +56,8 @@ class KnowledgePassage(Base):
     active: Mapped[bool] = mapped_column(Boolean, default=True)
     text: Mapped[str] = mapped_column(Text)
     embedding: Mapped[str] = mapped_column(EMBEDDING_TYPE)
+    semantic_embedding: Mapped[str | None] = mapped_column(EMBEDDING_TYPE)
+    semantic_model: Mapped[str | None] = mapped_column(String(160))
 
 
 for model, name in (
@@ -95,6 +99,8 @@ class ConversationMessage(Base):
     document_context: Mapped[UUID | None] = mapped_column(Uuid)
     answer_kind: Mapped[str | None] = mapped_column(String(20))
     prompt_version: Mapped[str | None] = mapped_column(String(30))
+    generated_reply: Mapped[dict | None] = mapped_column(JSON)
+    source_digest: Mapped[str | None] = mapped_column(String(64))
 
 
 class AnswerCitation(Base):

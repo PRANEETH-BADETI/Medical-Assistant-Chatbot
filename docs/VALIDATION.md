@@ -73,3 +73,15 @@ On PowerShell, set `$env:VITAAI_SMOKE_API = 'http://127.0.0.1:4173/api'` before 
 ## Portfolio summary
 
 Built an owner-scoped report and chat workflow using React, FastAPI, PostgreSQL/pgvector and Celery. Verified the synthetic upload-to-chat-to-delete path against real local services. The development fixture preserved exact analyte fields in four formats and the default assistant matched the expected first citation for ten of ten questions.
+
+## Corrective AI staging
+
+The reference corpus was expanded from nine authored snippets with 3,299 English public-domain summary passages from the MedlinePlus 2026-12-05 health-topic XML. Stored passages retain URLs, publisher and date. The importer is restricted to official dated XML snapshots. Licensing follows the NLM content reuse guidance. This corpus has not undergone broad held-out answer-quality evaluation. [MedlinePlus reuse policy](https://medlineplus.gov/about/using/usingcontent/).
+
+The hosted adapters, multimodal document analysis, and the new health overview are implemented for synthetic staging. A Gemini request received HTTP 402 with depleted prepaid credits. A later Groq test verified model discovery and resolved the HTTP 403 by setting the app's User-Agent. Against the running app, `qwen/qwen3.8-27b` successfully analyzed three synthetic uploads: a native lab PDF, a photographed lab PNG, and a written radiology PDF. `openai/gpt-oss-20b` returned three grounded answers, citing two sources for the lab question, one for radiology, and two for an educational question. The smoke check also exercised report deletion, dashboard changes and isolation. This is a three-document smoke test.
+
+Real PostgreSQL and Ollama were used for a separate eight-question public retrieval probe. The legacy hashed baseline scored 7/8 top-1 and 7/8 recall@3, with a 2.7 ms median. The trained MiniLM hybrid path scored 8/8 on both, with a 64.7 ms median including the local embedding request. This is a small authored comparison, and the latency includes single-machine runtime conditions.
+
+The live, provider-disabled API check confirmed dashboard changes after upload, correction and deletion and checked a second account saw no results. Automated mock tests cover generated citation validation, new numbers, multimodal uncertainty and raw-film behavior, and invalidation of generated text when evidence changes. Those tests do not establish provider availability or accuracy.
+
+Brevo authenticated after the staging egress IP was authorized. The VitaAI email adapter passed a real no-delivery sandbox request against Brevo. The same hosted AI smoke passed against Supabase PostgreSQL over TLS using the restricted runtime role. Alembic reported no new operations, and the hosted database held nine curated passage embeddings. Inbox delivery and the hosted storage bucket still require verification.

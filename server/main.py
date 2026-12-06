@@ -7,14 +7,18 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from redis import Redis
 from redis.exceptions import RedisError
-from sqlalchemy import create_engine, event, text
+from sqlalchemy import event, text
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import sessionmaker
 
 from .foundation import auth, conversations, records
 from .foundation.answering import LocalModel
+from .foundation.database import create_database_engine
+from .foundation.gemini import Gemini
+from .foundation.groq import Groq
+from .foundation.semantic import configured_embedder
 from .foundation.settings import Settings
-from .foundation.storage import LocalStorage
+from .foundation.storage import configured_storage
 
 
 logger = logging.getLogger(__name__)
@@ -22,7 +26,7 @@ logger = logging.getLogger(__name__)
 
 def create_app(settings: Settings | None = None) -> FastAPI:
     settings = settings or Settings.from_env()
-    engine = create_engine(settings.database_url, pool_pre_ping=True, hide_parameters=True)
+    engine = create_database_engine(settings.database_url, pool_pre_ping=True, hide_parameters=True)
     if engine.dialect.name == "sqlite":
         @event.listens_for(engine, "connect")
         def sqlite_foreign_keys(connection, record):
@@ -44,9 +48,18 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.assistant_model = (
         LocalModel(settings.rag_model_url) if settings.rag_answer_model or settings.rag_embedding_model else None
     )
+    app.state.explainer = (
+        Gemini(settings.gemini_api_key, settings.gemini_chat_model)
+        if settings.ai_provider == "gemini" and (settings.gemini_synthetic_staging or settings.ai_synthetic_staging)
+        and settings.gemini_api_key and settings.gemini_chat_model else None
+    )
+    if settings.ai_provider == "groq" and settings.ai_synthetic_staging and settings.groq_api_key:
+        app.state.explainer = Groq(settings.groq_api_key, settings.groq_chat_model)
+    app.state.embedder = configured_embedder(settings.rag_model_url, settings.semantic_model,
+                                             settings.semantic_model_revision)
     app.state.sessions = sessionmaker(engine)
     app.state.redis = redis
-    app.state.storage = LocalStorage(settings.storage_root)
+    app.state.storage = configured_storage(settings.storage_root)
     app.state.deliver_code = auth.deliver_code
     app.state.dummy_password = auth.hash_password("dummy timing comparison")
 
