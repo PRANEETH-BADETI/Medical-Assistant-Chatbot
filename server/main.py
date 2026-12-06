@@ -61,7 +61,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         except Exception as error:
             logger.error("Unhandled API error (%s)", type(error).__name__)
             response = JSONResponse({"detail": "Internal server error"}, status_code=500)
-        if request.url.path.startswith(("/auth/", "/documents", "/jobs/", "/conversations")):
+        if request.url.path == "/overview" or request.url.path.startswith(("/auth/", "/documents", "/jobs/", "/conversations")):
             response.headers["Cache-Control"] = "private, no-store"
         return response
 

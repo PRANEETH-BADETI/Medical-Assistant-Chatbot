@@ -30,6 +30,7 @@ function Shell() {
 }
 
 function Dashboard() {
+  const overview = useResource('/overview')
   const reports = useResource('/documents?limit=4')
   const conversations = useResource('/conversations?limit=3')
   return <>
@@ -40,6 +41,13 @@ function Dashboard() {
       </div>
       <div className="hero-art" aria-hidden="true"><Activity size={110} strokeWidth={1.1} /></div>
     </section>
+    {overview.pending && <Loading>Loading activity…</Loading>}
+    <ErrorMessage error={overview.error} retry={overview.reload} />
+    {overview.data && <dl className="activity-counts" aria-label="Workspace activity">
+      <div className="panel"><dt>Reports</dt><dd>{overview.data.reports}</dd></div>
+      <div className="panel"><dt>Processing</dt><dd>{overview.data.processing}</dd></div>
+      <div className="panel"><dt>Conversations</dt><dd>{overview.data.conversations}</dd></div>
+    </dl>}
     <div className="dashboard-grid">
       <section className="panel section">
         <div className="section-head"><h2>Recent reports</h2><Link to="/records">View records <ArrowRight size={15} /></Link></div>

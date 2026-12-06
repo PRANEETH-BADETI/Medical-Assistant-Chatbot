@@ -28,7 +28,7 @@ function Citation({ source }) {
         ? <a href={url} rel="noreferrer" target="_blank"><ExternalLink size={15} /> {source.title}</a>
         : <strong>{source.title}</strong>}
     {source.publisher && <small>{source.publisher}{source.version && ' · ' + source.version}</small>}
-    {source.uncertain && <strong className="citation-note">Needs review</strong>}
+    {source.uncertain && <strong className="citation-note">Uncertain extraction</strong>}
     {source.corrected && <strong className="citation-note">Patient correction</strong>}
     <p>{source.excerpt}</p>
   </li>
@@ -39,6 +39,8 @@ function Message({ message }) {
   return <li className={'message ' + (user ? 'message-user' : 'message-assistant')}>
     <h3>{user ? 'You' : 'VitaAI'}</h3>
     <p>{user ? message.question : message.answer}</p>
+    {!user && message.document_id && ['report_processing', 'report_failed', 'report_no_match', 'imaging_no_report'].includes(message.status) &&
+      <Link className="text-button" to={'/records/' + message.document_id}>Open report</Link>}
     {!!message.citations?.length && <ul className="citations" aria-label="Sources">
       {message.citations.map((source, index) => <Citation key={source.source_id + ':' + index} source={source} />)}
     </ul>}

@@ -38,9 +38,12 @@ MESSAGES = {
     "insufficient": "I couldn’t find enough evidence to answer that. Try naming the test, selecting a report, or asking a more specific question.",
     "ambiguous": "Several recorded results match. Select a report or specify the test before relying on a value.",
     "source_removed": "The evidence for this answer is no longer available.",
+    "report_processing": "This report is still processing. You can open it to check its status or ask about another report.",
+    "report_failed": "Text extraction failed for this report. Open the report to retry processing or upload a readable copy.",
+    "report_no_match": "I didn’t find readable text in the selected report that answers this question. Try asking for a summary or upload a clearer copy.",
+    "imaging_no_report": "I can explain the radiologist’s written findings. Select or upload that report. For an image of the scan itself, VitaAI can read printed labels, but it cannot interpret the scan.",
     "model_unavailable": "The evidence selector is unavailable. Try the question again.",
     "invalid_evidence": "I couldn’t verify the citations for this answer.",
-    "needs_review": "This extraction needs review. Check the original page before relying on the extracted information.",
 }
 
 

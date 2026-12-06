@@ -4,7 +4,7 @@ import { Link } from 'react-router-dom'
 import { useSession } from './session'
 
 export const statuses = {
-  queued: 'Queued', processing: 'Processing', ready: 'Ready', needs_review: 'Needs review', failed: 'Failed',
+  queued: 'Queued', processing: 'Processing', ready: 'Ready', needs_review: 'Extraction has limitations', failed: 'Failed',
 }
 
 export function formatDate(seconds) {

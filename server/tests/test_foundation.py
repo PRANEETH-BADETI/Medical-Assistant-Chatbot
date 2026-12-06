@@ -181,6 +181,13 @@ def test_second_account_cannot_list_read_download_or_track_first_accounts_docume
 
     assert len(api.get("/documents", headers=owner).json()) == 1
     assert api.get("/documents", headers=visitor).json() == []
+    created = api.post("/conversations", headers=owner)
+    assert created.status_code == 201
+    assert api.get("/overview").status_code == 401
+    overview = api.get("/overview", headers=owner)
+    assert overview.json() == {"reports": 1, "processing": 1, "conversations": 1}
+    assert "no-store" in overview.headers["cache-control"]
+    assert api.get("/overview", headers=visitor).json() == {"reports": 0, "processing": 0, "conversations": 0}
     paths = (
         f"/documents/{document_id}",
         f"/documents/{document_id}/download",

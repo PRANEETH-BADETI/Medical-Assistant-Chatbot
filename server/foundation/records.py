@@ -5,8 +5,9 @@ from uuid import UUID
 from fastapi import APIRouter, File, HTTPException, Query, Request, Response, UploadFile
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
-from sqlalchemy import select
+from sqlalchemy import func, select
 
+from .assistant_models import Conversation
 from .dependencies import CurrentAccount, Database
 from .extraction import lab_values
 from .ingestion import MAX_REQUEST_BYTES, purge_document, save_document
@@ -47,6 +48,20 @@ def require_document(db: Database, account: CurrentAccount, document_id: UUID, *
     if document is None:
         raise HTTPException(404, "Document not found")
     return document
+
+
+@router.get("/overview")
+def overview(db: Database, account: CurrentAccount):
+    reports = owned_documents(account.id).with_only_columns(Document.status).subquery()
+    counts = dict(db.execute(select(reports.c.status, func.count()).group_by(reports.c.status)).all())
+    conversations = db.scalar(select(func.count()).select_from(Conversation).where(
+        Conversation.account_id == account.id,
+    ))
+    return {
+        "reports": sum(counts.values()),
+        "processing": counts.get("queued", 0) + counts.get("processing", 0),
+        "conversations": conversations,
+    }
 
 
 @router.get("/documents")

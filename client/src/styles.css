@@ -64,6 +64,10 @@
 .section > *:where(ul, ol, form, details, .section-head, .empty, .notice) { width: 100%; }
 .dashboard-grid, .report-grid, .chat-grid { display: grid; gap: 1rem; align-items: start; }
 .dashboard-grid { grid-template-columns: 1.12fr 1fr; }
+.activity-counts { display: grid; grid-template-columns: repeat(auto-fit, minmax(135px, 1fr)); gap: .75rem; margin-bottom: 1rem; }
+.activity-counts > div { padding: .9rem 1rem; }
+.activity-counts dt { color: var(--color-muted); }
+.activity-counts dd { font-size: 1.5rem; font-weight: 650; }
 .report-grid { grid-template-columns: minmax(0, 1fr) minmax(0, .9fr); }
 .report-grid > div { min-width: 0; }
 .chat-grid { grid-template-columns: minmax(170px, 235px) minmax(0, 1fr); }

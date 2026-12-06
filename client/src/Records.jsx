@@ -197,7 +197,7 @@ function Result({ row, documentId, update, reload }) {
   return <li className="result">
     <div className="result-head"><div><h3>{values.name}</h3><strong>{values.value} {values.unit}</strong></div>
       <div className="actions">
-        {row.uncertain && !row.correction && <Status value="needs_review" />}
+        {row.uncertain && !row.correction && <span className="badge badge-needs_review">Uncertain extraction</span>}
         {row.correction && <span className="badge badge-ready">Corrected</span>}
         <Link to={'?page=' + row.page + '#page-' + row.page}>Page {row.page}</Link>
       </div>
@@ -220,7 +220,7 @@ function Result({ row, documentId, update, reload }) {
           : <button className="button primary" disabled={busy}>{busy ? 'Saving…' : 'Save correction'}</button>}
         <button type="button" className="button secondary" disabled={busy} onClick={() => setEdit(false)}>Cancel</button>
       </div>
-    </form> : <button className="button secondary" onClick={() => { setError(null); setEdit(true) }}>Correct result</button>}
+    </form> : <button className="button secondary" onClick={() => { setError(null); setEdit(true) }}>Edit extracted value</button>}
   </li>
 }
 
@@ -297,6 +297,9 @@ function Report({ id }) {
           {extraction.pending && <Loading>Loading extracted results…</Loading>}
           <ErrorMessage error={extraction.error} retry={extraction.reload} />
           {extraction.data && <>
+            {record.status === 'needs_review' && <p className="notice">
+              Extracted text may be incomplete. You can ask about the report now and correct any result you spot.
+            </p>}
             <section className="panel section">
               <h2>Lab results</h2>
               {extraction.data.results.length ? <ul className="result-list">
@@ -309,7 +312,7 @@ function Report({ id }) {
               {extraction.data.pages.map(source => <details key={source.number} id={'page-' + source.number}
                 open={source.number === page || undefined}>
                 <summary>Page {source.number} · {source.method === 'ocr' ? 'OCR' : 'Extracted text'}
-                  {source.uncertain && ' · Needs review'}</summary>
+                  {source.uncertain && ' · Uncertain extraction'}</summary>
                 <pre>{source.text || 'No text detected.'}</pre>
               </details>)}
               {!extraction.data.pages.length && <p>No page text is available.</p>}

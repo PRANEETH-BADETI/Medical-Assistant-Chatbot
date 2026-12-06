@@ -27,6 +27,7 @@ PERSONAL = re.compile(r"\b(?:my|mine|myself|in (?:this|the) report|from (?:this|
 NUMERIC = re.compile(
     r"\b(?:value|result|level|unit|reference range|how (?:much|high|low)|number)s?\b", re.I,
 )
+IMAGING = re.compile(r"\b(?:x[\s-]?rays?|mri|ct scan|radiolog\w*|brain)\b", re.I)
 SUMMARY = re.compile(r"^(?:please )?(?:summari[sz]e|show)(?:\b|$)", re.I)
 ANSWER_CAP = 2
 
@@ -82,6 +83,10 @@ def context(db: Session, account_id: UUID, conversation_id: UUID, payload: Quest
             if payload.document_id:
                 raise HTTPException(404, "Document not found")
             return scope, document_id, subject, query, "source_removed"
+        if document.status in ("queued", "processing"):
+            return scope, document_id, subject, query, "report_processing"
+        if document.status == "failed":
+            return scope, document_id, subject, query, "report_failed"
     return scope, document_id, subject, query, None
 
 
@@ -102,6 +107,10 @@ def choose_evidence(
         candidates = retrieve_general(db, query)
     candidates = redact_unsafe_passages(candidates)
     if not candidates:
+        if scope == "records" and IMAGING.search(payload.question):
+            return "imaging_no_report", []
+        if document_id is not None:
+            return "report_no_match", []
         return "insufficient", []
     settings = request.app.state.settings
     model = request.app.state.assistant_model
@@ -139,15 +148,17 @@ def citation_source(citation: AnswerCitation):
 def answer_text(kind: str, evidence: list[Evidence]) -> str:
     if kind != "evidence":
         return MESSAGES[kind]
-    if any(item.uncertain for item in evidence):
-        return MESSAGES["needs_review"]
     if len(evidence) == 1 and evidence[0].lab is not None:
         entry = evidence[0]
         lab = entry.lab
         amount = f"{lab['value']} {lab['unit']}" if lab["unit"] else lab["value"]
+        if entry.uncertain:
+            return f"The extracted text appears to list {lab['name']} as {amount}. OCR can misread characters. You can compare it with the cited page."
         label = "Your correction lists" if entry.corrected else "Your report lists"
         return f"{label} {lab['name']} as {amount}."
-    return "\n\n".join(entry.text for entry in evidence)
+    return "\n\n".join(
+        f"Uncertain extracted text:\n{entry.text}" if entry.uncertain else entry.text for entry in evidence
+    )
 
 
 def response_message(message: ConversationMessage, kind=None, evidence=()):
