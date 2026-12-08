@@ -1,4 +1,6 @@
 import logging
+import hashlib
+from pathlib import Path
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, HTTPException, Request
@@ -16,6 +18,7 @@ from .foundation.answering import LocalModel
 from .foundation.database import create_database_engine
 from .foundation.gemini import Gemini
 from .foundation.groq import Groq
+from .foundation.ollama import Ollama
 from .foundation.semantic import configured_embedder
 from .foundation.settings import Settings
 from .foundation.storage import configured_storage
@@ -45,6 +48,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         lifespan=lifespan,
         telemetry={"tracing": False, "metrics": False, "logs": False, "auto_configure": False},
     )
+    root=Path(__file__).resolve().parent
+    files=[root/'main.py',root/'foundation/health_agent.py',root/'foundation/document_ai.py',root/'foundation/ollama.py']
+    build=hashlib.sha256(''.join(hashlib.sha256(p.read_bytes()).hexdigest() for p in files).encode('ascii')).hexdigest()[:12]
     app.state.settings = settings
     app.state.assistant_model = (
         LocalModel(settings.rag_model_url) if settings.rag_answer_model or settings.rag_embedding_model else None
@@ -56,6 +62,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     )
     if settings.ai_provider == "groq" and settings.ai_synthetic_staging and settings.groq_api_key:
         app.state.explainer = Groq(settings.groq_api_key, settings.groq_chat_model)
+    if settings.ai_provider == "ollama":
+        app.state.explainer = Ollama(settings.rag_model_url, settings.ollama_chat_model,
+                                     settings.ollama_model_revision)
     app.state.embedder = configured_embedder(settings.rag_model_url, settings.semantic_model,
                                              settings.semantic_model_revision)
     app.state.sessions = sessionmaker(engine)
@@ -102,7 +111,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     @app.get("/runtime")
     def runtime():
-        return {"version":"3.0", "database":"supabase" if __import__('os').getenv('VITAAI_DB_SCHEMA') else "local",
+        return {"version":"3.0", "build":build, "database":"supabase" if __import__('os').getenv('VITAAI_DB_SCHEMA') else "local",
                 "storage":__import__('os').getenv('STORAGE_BACKEND','local'),
                 "agent":"langgraph" if settings.agent_enabled else "legacy",
                 "provider":settings.ai_provider,"model":getattr(app.state.explainer,'model',None),

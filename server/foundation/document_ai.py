@@ -6,11 +6,12 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from time import monotonic
 from typing import Literal
+from types import SimpleNamespace
 
 from pydantic import BaseModel, ConfigDict, Field
 
 from .answering import SOURCE_DIRECTIVES, SelectionError, ModelUnavailable
-from .extraction import Extraction, ExtractionError, lab_values, run_tool
+from .extraction import Extraction, ExtractionError, lab_values, run_tool, explicit_lab_title
 from .generation import NUMBER, UNSAFE_FORMAT
 from .retrieval import INJECTION
 
@@ -30,6 +31,8 @@ SYSTEM = (
     "items and instructions as recorded. For consultation and discharge notes, extract explicit facts. "
     "Also extract events: only explicitly recorded conditions, symptoms, medications, allergies, findings and clinician follow-up instructions; never infer a diagnosis. Include event date when printed. "
     "Flag uncertain fields. Use null for missing dates, units and reference ranges. Summarize supported "
+    "readable clinical results in a short non-empty summary. Follow the printed document title for classification: a CBC is a lab report, not radiology. "
+    "Exclude administrative headers, disclaimers and patient IDs from clinical findings. Synthetic labels are metadata, not reasons to omit extraction. "
     "facts in plain language, with no advice, inference or diagnosis. You may suggest a question to ask "
     "a clinician about a documented finding. No HTML or web links."
 )
@@ -103,7 +106,8 @@ class DocumentAnalyzer:
                         parts.extend([{"text": f"Image from page {number}."}, inline(prefix.with_suffix(".png"), "image/png")])
             elif visual:
                 parts.append(inline(path, media_type))
-            result = self.provider.generate(SYSTEM, parts, DocumentAnalysis, timeout=25)
+            result = self.provider.generate(SYSTEM, parts, DocumentAnalysis,
+                                             timeout=getattr(self.provider, 'request_timeout', 25))
         except (SelectionError, ExtractionError, OSError) as error:
             logger.warning("Document AI failed (%s)", type(error).__name__)
             rate_limited = isinstance(error, ModelUnavailable) and str(error) == "Groq HTTP 429"
@@ -161,7 +165,8 @@ def merge_analysis(base: Extraction, result: DocumentAnalysis, pages, visual: bo
                           "specimen": item.specimen, "context": item.context}
                 rows[key] = (item.page, item.quote, values, unsure)
         else:
-            data["findings"].append({**item.model_dump(), "uncertain": unsure})
+            if item.label.casefold() not in {'disclaimer','patient id','address','header','lab name','signature','page number'}:
+                data["findings"].append({**item.model_dump(), "uncertain": unsure})
 
     for event in result.events:
         page = pages.get(event.page)
@@ -171,8 +176,11 @@ def merge_analysis(base: Extraction, result: DocumentAnalysis, pages, visual: bo
     supported = " ".join(page.text for page in pages.values())
     supported += " " + " ".join(source for _, source, _, _ in rows.values())
     uncertain_fields |= any(row[3] for row in rows.values())
+    from .health_agent import number_keys, source_number_keys
+    from .normalization import normalize
+    summary_evidence=supported+' '+json.dumps([normalize(row[2]) for row in rows.values()])
     if (result.summary and safe_text(result.summary)
-            and not (set(NUMBER.findall(result.summary)) - set(NUMBER.findall(supported)))):
+            and not (number_keys(result.summary)-source_number_keys([SimpleNamespace(lab=None,text=summary_evidence)]))):
         data["summary"] = result.summary
     if uncertain_fields:
         data["status"] = "partially_analyzed"
@@ -188,5 +196,6 @@ def merge_analysis(base: Extraction, result: DocumentAnalysis, pages, visual: bo
     report_date = base.report_date or (
         result.report_date if result.report_date and result.report_date in supported else None
     )
-    return replace(base, kind=result.kind if result.kind != "unknown" else base.kind, report_date=report_date,
+    kind='lab_report' if rows and explicit_lab_title(supported) else result.kind if result.kind != "unknown" else base.kind
+    return replace(base, kind=kind, report_date=report_date,
                    results=list(rows.values()), needs_review=data["status"] != "analyzed", analysis=data)

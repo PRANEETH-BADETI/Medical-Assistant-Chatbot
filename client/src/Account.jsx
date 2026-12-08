@@ -53,7 +53,7 @@ export function AccountAccess() {
       <Brand />
       <div><span className="auth-symbol"><ShieldCheck size={40} strokeWidth={1.5} /></span>
         <p className="auth-statement">Your health records, in one place.</p>
-        <p>Review reports and ask questions that link back to the source.</p>
+        <p>Understand the story behind your numbers.</p><ol className="auth-steps"><li><span>01</span> Bring your reports together</li><li><span>02</span> Follow changes over time</li><li><span>03</span> Ask, with the source in view</li></ol>
       </div>
       <small>Educational demo · Use synthetic documents only</small>
     </div>

@@ -195,6 +195,7 @@ function Thread({ id, selected, onDelete, onSent }) {
       <button className="button danger-fill" disabled={!!busy} onClick={remove}>{busy === 'delete' ? 'Deleting…' : 'Confirm deletion'}</button>
     </div>}
     <ErrorMessage error={history.error} retry={history.reload} />
+    {busy === 'send' && <p className="loading" role="status">Reading your question and checking the available sources...</p>}
     <ErrorMessage error={error} />
     {history.pending && <Loading>Loading conversation…</Loading>}
     {hasOlder && (history.data?.length === HISTORY_LIMIT || older.length > 0) && messages[0]?.sequence > 1 &&

@@ -1,4 +1,5 @@
 import logging
+import os
 from dataclasses import dataclass
 from time import time
 from uuid import UUID, uuid4
@@ -17,7 +18,7 @@ from .storage import Storage
 
 logger = logging.getLogger(__name__)
 MAX_ATTEMPTS = 3
-LEASE_SECONDS = 160
+LEASE_SECONDS = 360 if os.getenv("AI_PROVIDER")=="ollama" else 160
 DISPATCH_GRACE_SECONDS = 30
 
 

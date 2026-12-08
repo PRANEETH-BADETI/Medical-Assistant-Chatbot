@@ -72,13 +72,15 @@ export function useResource(path) {
     api(path, { signal: controller.signal }).then(data => {
       if (!controller.signal.aborted) setState({ path, revision, data })
     }).catch(error => {
-      if (!controller.signal.aborted) setState({ path, revision, error })
+      if (!controller.signal.aborted) setState(previous => ({ path, revision, error,
+        data: previous?.path === path ? previous.data : undefined }))
     })
     return () => controller.abort()
   }, [api, path, revision])
 
-  const current = state?.path === path && state.revision === revision ? state : null
+  const current = state?.path === path ? state : null
   return { data: current?.data, error: current?.error, pending: Boolean(path && !current),
+    refreshing: Boolean(current && current.revision !== revision),
     reload: () => setRevision(value => value + 1) }
 }
 

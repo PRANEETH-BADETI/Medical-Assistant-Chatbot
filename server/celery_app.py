@@ -14,6 +14,7 @@ from .foundation.database import create_database_engine
 from .foundation.document_ai import DocumentAnalyzer
 from .foundation.gemini import Gemini
 from .foundation.groq import Groq
+from .foundation.ollama import Ollama
 from .foundation.models import Document
 from .foundation.processing import jobs_to_dispatch, process_job
 from .foundation.storage import configured_storage
@@ -57,12 +58,16 @@ def worker_intelligence():
         analyzer = DocumentAnalyzer(Gemini(key, model))
     if mode == "groq" and staged and os.getenv("GROQ_API_KEY"):
         analyzer = DocumentAnalyzer(Groq(os.environ["GROQ_API_KEY"], os.getenv("GROQ_DOCUMENT_MODEL", "qwen/qwen3.8-27b")))
+    if mode == "ollama":
+        analyzer = DocumentAnalyzer(Ollama(os.getenv("RAG_MODEL_URL", "http://127.0.0.1:11434"),
+            os.getenv("OLLAMA_DOCUMENT_MODEL", "gemma3:4b"), os.getenv("OLLAMA_MODEL_REVISION", "")))
     embedder = configured_embedder(os.getenv("RAG_MODEL_URL", "http://127.0.0.1:11434"),
                                    os.getenv("SEMANTIC_MODEL", ""), os.getenv("SEMANTIC_MODEL_REVISION", ""))
     return embedder, analyzer
 
 
-@celery.task(name="vitaai.process_document", soft_time_limit=125, time_limit=140)
+@celery.task(name="vitaai.process_document", soft_time_limit=300 if os.getenv("AI_PROVIDER")=="ollama" else 125,
+             time_limit=330 if os.getenv("AI_PROVIDER")=="ollama" else 140)
 def process(document_job_id: str):
     try:
         sessions, storage = worker_resources()
@@ -102,7 +107,8 @@ def cleanup_orphans():
         clean_orphans(db, storage)
 
 
-@celery.task(name="vitaai.insight", soft_time_limit=55, time_limit=65)
+@celery.task(name="vitaai.insight", soft_time_limit=210 if os.getenv("AI_PROVIDER")=="ollama" else 55,
+             time_limit=240 if os.getenv("AI_PROVIDER")=="ollama" else 65)
 def insight(identifier: str):
     from .foundation.intelligence import refresh_insight
     sessions, _ = worker_resources()

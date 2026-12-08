@@ -13,11 +13,11 @@ With the private root `.env` already configured, Docker Desktop running, Node.js
 .\scripts\run.ps1
 ```
 
-Open http://localhost:5173. This script selects the Supabase-backed API on port 8013 explicitly. Do not mix it with older previews on other API ports. It builds the backend and frontend, starts background document processing, and reuses a compatible existing preview. Keep the terminal open when it starts the frontend. Refreshing the browser requires signing in again.
+Open http://localhost:5173. This script defaults to local Ollama generation and selects the Supabase-backed API on port 8013 explicitly. It starts the local model service when needed; it never falls back to a paid API. The model must be downloaded once. Do not mix it with older previews on other API ports. It builds the backend and frontend, starts background document processing, and reuses a compatible existing preview. Keep the terminal open when it starts the frontend. Refreshing the browser requires signing in again.
 
 The six patient sections are Overview, My Records, Biomarkers, Timeline, AI Assistant and Visit Preparation. PDF, PNG, JPEG and UTF-8 TXT records support AI analysis, exact source values, optional corrections, dated compatible trends and source-linked chat. Visit briefs reuse current analysis and export a reviewable PDF. Raw scan images are not a validated diagnostic input.
 
-See [the current architecture](docs/ARCHITECTURE.md) and [validation limitations](docs/VALIDATION.md). The synthetic test budget is deliberately fail-closed; reaching its dollar or call ceiling disables further generation until explicitly authorized. Cached records, trends and briefs remain available. Public hosting and clinical readiness have not been established.
+See [the current architecture](docs/ARCHITECTURE.md) and [validation limitations](docs/VALIDATION.md). The Gemini synthetic test budget is deliberately fail-closed. Its ceiling does not disable Ollama, which runs on your machine without API token charges. Use `.\scripts\run.ps1 -AI gemini` only when you intend to select cloud generation; existing cloud-budget limits still apply. Cached records, trends and briefs can be used with either provider. Public hosting and clinical readiness have not been established.
 
 ## Isolated local backend (alternative setup)
 
@@ -65,7 +65,7 @@ Swagger's **Authorize** dialog uses the same login endpoint for direct API testi
 3. Ask a follow-up in the same conversation, such as `What were its units?`. Responses include a status and citations with source links or exact report pages. Values under review include the original evidence and a review message.
 4. Read or delete a conversation through its routes. Deleting a report removes its evidence from prior assistant replies. Questions the user entered remain in the conversation until it is deleted.
 
-PostgreSQL runs keyword search and pgvector similarity search separately and the API combines the rankings. The isolated extractive fallback assembles replies from selected evidence. The configured cloud preview uses a real LangGraph agent and the selected hosted generation model. General knowledge comes from the versioned MedlinePlus summaries seeded in the migration. Private report text stays in patient-scoped tables.
+PostgreSQL runs keyword search and pgvector similarity search separately and the API combines the rankings. The isolated extractive fallback assembles replies from selected evidence. The current preview uses a real LangGraph agent with local Ollama generation by default; hosted generation is separately configurable. Verified reference retrieval uses the versioned MedlinePlus corpus. Model education without a retrieved reference is labeled separately. Private report text stays in patient-scoped tables.
 
 To evaluate an optional local Ollama model, download `all-minilm:22m` or `qwen2.5:0.5b-instruct` and set `RAG_EMBEDDING_MODEL` or `RAG_ANSWER_MODEL` in the local environment. Set `RAG_MODEL_URL` to a reachable local Ollama address. The Compose default points at `http://host.docker.internal:11434`. MiniLM reorders eligible evidence and Qwen selects citation IDs. The server verifies the IDs and constructs the response from the source. The benchmark command is:
 

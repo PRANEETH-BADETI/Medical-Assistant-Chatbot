@@ -46,6 +46,7 @@ MESSAGES = {
     "imaging_no_report": "I can explain the radiologist’s written findings. Select or upload that report. For an image of the scan itself, VitaAI can read printed labels, but it cannot interpret the scan.",
     "model_unavailable": "The evidence selector is unavailable. Try the question again.",
     "ai_unavailable": "AI explanations are unavailable right now. Your original reports and extracted results are still available in My records.",
+    "local_ai_unavailable": "Local AI could not finish this answer. It may still be loading. Try again shortly; your reports and measurements remain available.",
     "greeting": "Hi. I can help you read a written report, look up a lab value, or explain a medical term. What would you like to look at?",
     "report_inventory": "Here are your recent uploads.",
     "invalid_evidence": "I couldn’t verify the citations for this answer.",

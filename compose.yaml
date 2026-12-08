@@ -8,6 +8,9 @@ x-ai-env: &ai-env
   AI_TEST_BUDGET_ID: ${AI_TEST_BUDGET_ID:-approved-synthetic-v3}
   AI_AGENT_ENABLED: ${AI_AGENT_ENABLED:-1}
   AI_PROVIDER: ${AI_PROVIDER:-extractive}
+  OLLAMA_CHAT_MODEL: ${OLLAMA_CHAT_MODEL:-gemma3:4b}
+  OLLAMA_DOCUMENT_MODEL: ${OLLAMA_DOCUMENT_MODEL:-gemma3:4b}
+  OLLAMA_MODEL_REVISION: ${OLLAMA_MODEL_REVISION:-}
   GEMINI_API_KEY: ${GEMINI_API_KEY:-}
   GEMINI_CHAT_MODEL: ${GEMINI_CHAT_MODEL:-}
   GEMINI_DOCUMENT_MODEL: ${GEMINI_DOCUMENT_MODEL:-}
@@ -96,7 +99,7 @@ services:
     volumes:
       - originals:/var/lib/vitaai
     mem_limit: 1536m
-    command: ["python", "-m", "celery", "-A", "server.celery_app:celery", "worker", "--concurrency=2", "--loglevel=INFO"]
+    command: ["python", "-m", "celery", "-A", "server.celery_app:celery", "worker", "--concurrency=${VITAAI_WORKER_CONCURRENCY:-2}", "--loglevel=INFO"]
     depends_on:
       migrate:
         condition: service_completed_successfully

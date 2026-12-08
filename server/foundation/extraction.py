@@ -18,12 +18,15 @@ INTERVAL = re.compile(rf"({NUMBER})\s*[-–—]\s*({NUMBER})")
 TEXT_VALUES = {"positive", "negative", "reactive", "non-reactive", "detected", "not detected"}
 MISSING = {"", "-", "—"}
 REPORT_KINDS = {
-    "lab_report": r"\b(?:laboratory report|lab report|laboratory results)\b",
+    "lab_report": r"\b(?:laboratory report|lab report|laboratory results|complete blood count)\b",
     "prescription": r"\bprescription\b",
     "radiology_report": r"\b(?:radiology report|imaging report)\b",
     "discharge_note": r"\bdischarge (?:summary|note)\b",
     "consultation_note": r"\bconsultation (?:summary|note)\b",
 }
+
+def explicit_lab_title(text):
+    return bool(re.search(r'(?im)^\s*(?:complete blood count(?:\s*\(cbc\))?|laboratory (?:report|results))\s*$',text))
 
 RangeFlag = Literal["below", "above", "within", "unavailable", "indeterminate"]
 

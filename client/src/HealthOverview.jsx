@@ -1,47 +1,18 @@
 import { Link } from 'react-router-dom'
 
-const labels = {
-  unknown: 'Unclassified', lab_report: 'Lab reports', radiology_report: 'Written imaging reports',
-  prescription: 'Prescriptions', consultation_note: 'Consultation notes', discharge_note: 'Discharge notes',
-  imaging_film: 'Imaging films', unreadable: 'Unreadable reports',
+export function HealthMetrics({data}) {
+  const totals=[['Reports in your history',data.reports],['Extracted results',data.results],['Outside printed range',(data.above||0)+(data.below||0)],['Reports processing',data.processing]]
+  return <dl className="activity-counts" aria-label="Report and lab metrics">{totals.map(([label,value])=><div key={label}><dt>{label}</dt><dd>{value??'Unavailable'}</dd></div>)}</dl>
 }
 
 export function HealthOverview({ data }) {
-  const totals = [
-    ['Medical records', data.reports], ['Extracted test results', data.results],
-    ['Outside report range', (data.above || 0) + (data.below || 0)], ['Processing', data.processing],
-  ]
-  const categories = Object.entries(data.categories || {}).sort((left, right) => right[1] - left[1])
-  const categorized = categories.reduce((total, [, count]) => total + count, 0)
-  const summary = data.latest_summary
   const total = data.results || 0
   const within = total ? 100 * (data.within || 0) / total : 0
   const outside = total ? 100 * ((data.above || 0) + (data.below || 0)) / total : 0
   return <>
-    <dl className="activity-counts" aria-label="Report and lab metrics">
-      {totals.map(([label, number]) => <div className="panel" key={label}><dt>{label}</dt><dd>{number ?? '—'}</dd></div>)}
-    </dl>
-    <section className="panel section"><h2>Your measurements over time</h2><p>Explore dated results, printed reference intervals and source reports.</p><Link className="button secondary" to="/biomarkers">Explore biomarkers</Link></section>
-    <div className="dashboard-grid">
-      <section className="panel section">
-        <h2>Latest report explanation</h2>
-        {summary ? <>
-          <p className="report-summary">{summary.text}</p>
-          <Link to={'/records/' + summary.document_id}>{summary.filename}</Link>
-        </> : <p>No AI report explanation is available yet.</p>}
-      </section>
-      <section className="panel section">
-        <h2>Reports by category</h2>
-        {categories.length ? <ul className="distribution">{categories.map(([category, count]) =>
-          <li key={category}>
-            <label>{labels[category] || category} · {count}
-              <meter min={0} max={categorized} value={count} />
-            </label>
-          </li>)}</ul> : <p>Categories appear once documents are analyzed.</p>}
-      </section>
-    </div>
+    <div className="dashboard-grid results-grid">
     <section className="panel section">
-      <h2>Extracted laboratory results</h2>
+      <p className="eyebrow">ACROSS YOUR REPORTS</p><h2>Your results at a glance</h2><p>Counts include historical readings, compared with each report's printed range.</p>
       <div className="range-distribution">
         <div className="range-donut" role="img" aria-label={`${total} results, ${data.within || 0} within range, ${(data.above || 0) + (data.below || 0)} outside range`}
           style={{ background: `conic-gradient(#278b75 0 ${within}%, #be7818 ${within}% ${within + outside}%, #8b99a5 ${within + outside}% 100%)` }}>
@@ -55,8 +26,8 @@ export function HealthOverview({ data }) {
       </div>
     </section>
     <section className="panel section">
-      <h2>Recent results outside their printed ranges</h2>
-      {data.findings?.length ? <ul className="row-list">{data.findings.map(row => {
+      <p className="eyebrow">WORTH A CONVERSATION</p><h2>Results to discuss</h2><p>Outside a printed range does not establish a diagnosis.</p>
+      {data.findings?.length ? <ul className="row-list">{data.findings.slice(0,5).map(row => {
         const values = row.correction || row.extracted
         return <li key={row.id}>
           <Link className="list-row" to={'/records/' + row.document_id + '?page=' + row.page + '#page-' + row.page}>
@@ -69,5 +40,6 @@ export function HealthOverview({ data }) {
         </li>
       })}</ul> : <p>No reliable out-of-range values are available.</p>}
     </section>
+    </div>
   </>
 }

@@ -430,11 +430,14 @@ def agent_exchange(conversation, conversation_id, payload, request, db, account)
         kind=guarded
     else:
         try:
-            result,evidence=run(request.app.state.explainer,request.app.state.embedder,db,
-                account.id,conversation_id,payload.question,payload.document_id,payload.scope=='general')
+            if GREETING.fullmatch(payload.question.strip()):
+                result=generation.greet(request.app.state.explainer,payload.question)
+            else:
+                result,evidence=run(request.app.state.explainer,request.app.state.embedder,db,
+                    account.id,conversation_id,payload.question,payload.document_id,payload.scope=='general')
             kind='generated' if evidence else 'social'
         except ModelUnavailable:
-            kind='ai_unavailable'
+            kind='local_ai_unavailable' if request.app.state.settings.ai_provider=='ollama' else 'ai_unavailable'
         except SelectionError as error:
             logging.getLogger(__name__).warning('Agent validation failed: %s',str(error))
             kind='invalid_evidence'

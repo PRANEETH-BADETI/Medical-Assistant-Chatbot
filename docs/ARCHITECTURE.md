@@ -27,3 +27,10 @@ Versioned patient artifacts persist automatic health updates, patient-confirmed 
 A shared database ledger reserves a conservative maximum dollar cost before paid generation, with exact input token counting and a fixed maximum output size. Reservations are not actual billed usage and are never automatically refunded or reset. A separate call ceiling protects synthetic testing. Failed quota checks do not trigger endless retries.
 
 The system remains a synthetic educational demonstration. Raw scan diagnosis, prescribing, clinical validation, public hosting, operational capacity and disaster recovery are outside the verified result. See VALIDATION.md for observed failures and test limits, and THIRD_PARTY_NOTICES.md for adapted code attribution.
+
+
+## Development provider and interface
+
+The Ollama adapter implements the same typed generation contract as Gemini and Groq, including text/images and local Pydantic validation. Chat, report analysis and automatic insights therefore exercise the existing graph and persistence paths. Embedding weights/index identity are retained. Local provider failures do not trigger paid fallback; the Gemini ledger remains unchanged. Native local generation uses a longer bounded deadline and worker leases than hosted requests.
+
+The revised interface takes structural inspiration from Function Health's results-first presentation and Oura's current-versus-longitudinal views. VitaAI uses original components and styling: a compact workspace bar, quiet navigation, dated health update, source-linked measurement cards, a biomarker explorer, records and visit preparation. No branding, artwork or product code was copied. Background data refresh retains visible results rather than making whole dashboard sections disappear.

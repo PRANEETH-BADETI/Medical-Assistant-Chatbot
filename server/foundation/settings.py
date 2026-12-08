@@ -18,6 +18,9 @@ class Settings:
     rag_embedding_model: str = ""
     ai_provider: str = "extractive"
     agent_enabled: bool = False
+    ollama_chat_model: str = "gemma3:4b"
+    ollama_document_model: str = "gemma3:4b"
+    ollama_model_revision: str = ""
     gemini_api_key: str = ""
     gemini_chat_model: str = ""
     gemini_synthetic_staging: bool = False
@@ -50,6 +53,9 @@ class Settings:
             rag_embedding_model=os.getenv("RAG_EMBEDDING_MODEL", ""),
             agent_enabled=os.getenv("AI_AGENT_ENABLED", "1") == "1",
             ai_provider=os.getenv("AI_PROVIDER", "extractive"),
+            ollama_chat_model=os.getenv("OLLAMA_CHAT_MODEL", "gemma3:4b"),
+            ollama_document_model=os.getenv("OLLAMA_DOCUMENT_MODEL", "gemma3:4b"),
+            ollama_model_revision=os.getenv("OLLAMA_MODEL_REVISION", ""),
             gemini_api_key=os.getenv("GEMINI_API_KEY", ""),
             gemini_chat_model=os.getenv("GEMINI_CHAT_MODEL", ""),
             gemini_synthetic_staging=os.getenv("GEMINI_SYNTHETIC_STAGING") == "1",

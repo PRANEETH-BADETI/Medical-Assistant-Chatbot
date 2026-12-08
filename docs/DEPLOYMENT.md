@@ -2,6 +2,16 @@
 
 Use a fresh Compose project and generated accounts and reports. The API, development mail inbox, and preview bind to loopback. The database and originals use named volumes. Keep those volumes and the environment file private.
 
+## Local AI for development
+
+`.\scripts\run.ps1` defaults to local Ollama, starts its loopback service on port11435, and runs the same authenticated API, document jobs, retrieval tools and React screens. A compatible Ollama runtime and local model are required once. This checkout prefers the verified portable0.40.21 runtime under ignored docs/private; the system installation is preserved. The script does not download large model files implicitly.
+
+Configure private `.env` values `AI_PROVIDER=ollama`, `OLLAMA_CHAT_MODEL=gemma3:4b`, `OLLAMA_DOCUMENT_MODEL=gemma3:4b`, `OLLAMA_MODEL_REVISION=<installed digest>` and `RAG_MODEL_URL=http://host.docker.internal:11435`. MiniLM embedding settings remain unchanged. Both generation models currently share the revision pin and should name the same model. Local vision renders supported PDF pages into images before inference. Cloud-backed database/storage still require network access; local inference does not make the entire application offline.
+
+The local service is launched with cloud inference disabled. Its adapter accepts only a local origin, checks installed model metadata/revision, rejects cloud aliases and has no paid fallback. On a CPU-only laptop it may take substantially longer than hosted generation; document/insight leases and request limits allow for that. It is a development option, not evidence of clinical quality or production capacity.
+
+For deployment, choose `AI_PROVIDER=gemini` and the configured Gemini model IDs through the host secret/configuration manager. The local script supports `-AI gemini`; it does not reset or raise the existing paid-test budget. Do not expose Ollama publicly.
+
 ## Existing Supabase-connected workspace
 
 Run `.\scripts\run.ps1` from the repository root, then open http://localhost:5173. This selects Compose project `vitaai-supabase-staging`, API 8013, and the Supabase override. It requires the existing ignored `.env`; never put service credentials in frontend variables. Keep older Compose projects stopped or separate rather than deleting their volumes.

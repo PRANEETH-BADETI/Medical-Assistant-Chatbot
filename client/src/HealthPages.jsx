@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import { useSession } from './session'
 import { PageHeading, useResource, Loading, ErrorMessage } from './ui'
 
@@ -31,7 +31,8 @@ export function TrendChart({ series }) {
 
 export function Biomarkers() {
   const data = useResource('/health-history')
-  const [search,setSearch] = useState('')
+  const [params]=useSearchParams()
+  const [search,setSearch] = useState(params.get('test')||'')
   const [selected,setSelected] = useState('')
   const all = data.data?.trends?.series || []
   const list = all.filter(s => s.name.toLowerCase().includes(search.toLowerCase()))
@@ -43,11 +44,11 @@ export function Biomarkers() {
       <aside className="panel section"><label>Find a measurement<input value={search} onChange={e=>setSearch(e.target.value)} placeholder="Platelets, glucose…" /></label>
         <div className="biomarker-list">{list.map(s => {const key=s.name+s.unit+s.context+s.specimen;return <button className={active===s?'selected':''} key={key} onClick={()=>setSelected(key)}>
           <strong>{s.name}</strong><span>{s.points.at(-1).canonical_value} {s.unit}</span><small>{s.points.at(-1).date}</small></button>})}</div>
-        {!list.length && <p>No comparable readings yet. Upload a dated report to begin.</p>}
+        {!data.pending && !list.length && <p>No comparable readings yet. Upload a dated report to begin.</p>}
       </aside>
       {active && <section className="panel section">
         <p className="eyebrow">YOUR MEASUREMENT HISTORY</p><h2>{active.name}</h2>
-        <p>{active.points.length} readings · {active.unit} · {active.context} · {active.specimen}</p>
+        <p>{active.points.length} readings · {active.unit}{active.context!=='unspecified'&&` | ${active.context}`}{active.specimen!=='unspecified'&&` | ${active.specimen}`}</p>
         {active.points.length>1 && <p className="notice">{active.direction} by {Math.abs(active.change).toLocaleString(undefined,{maximumFractionDigits:3})} {active.unit} since {active.points[0].date}. A change alone does not identify its cause.</p>}
         <TrendChart series={active} /><Link className="button secondary" to="/assistant">Discuss these changes with the assistant</Link>
       </section>}
@@ -100,15 +101,15 @@ export function HealthInsights({ data }) {
   const conditions=[...new Map(data.events.filter(e=>e.category==='condition').map(e=>[(e.label + e.value).toLowerCase(),e])).values()]
   const {api}=useSession();const [error,setError]=useState(null)
   async function update(id,status){try{await api('/followups/'+id,{method:'PATCH',body:{status}});window.dispatchEvent(new Event('vitaai-health-refresh'))}catch(e){setError(e)}}
-  return <div className="dashboard-grid">
-    <section className="panel section"><p className="eyebrow">YOUR HEALTH CONTEXT</p><h2>Recorded history</h2>
+  return <div className="health-insights">
+    <section className="panel section history-context"><p className="eyebrow">YOUR HEALTH CONTEXT</p><h2>Recorded history</h2>
       {conditions.length?<ul>{conditions.map((e,i)=><li key={i}>{e.label}: {e.value} <EvidenceLink source={e}/></li>)}</ul>:<p>No conditions have been explicitly recorded in the analyzed reports yet.</p>}
     </section>
-    <section className="panel section"><p className="eyebrow">SOURCE-GROUNDED UPDATE</p><h2>What has changed?</h2>
-      {payload?<><p>{payload.summary}</p><ul>{payload.changes?.map((text,i)=><li key={i}>{text}</li>)}</ul><details><summary>Supporting reports</summary>{payload.sources?.map(s=><p key={s.id}><EvidenceLink source={s}/></p>)}</details></>:
+    <section className="panel section insight-feature"><p className="eyebrow"><span className="insight-dot"/> FROM YOUR RECORDS</p><h2>What your recent reports tell us</h2><small>AI-assisted update{data.records.find(r=>r.date)?.date ? ` | Reports through ${data.records.find(r=>r.date).date}` : ''}</small>
+      {payload?<><p className="insight-summary">{payload.summary}</p><details><summary>See the changes behind this update</summary><ul className="insight-changes">{payload.changes?.map((text,i)=><li key={i}>{text}</li>)}</ul></details><details><summary>Supporting reports</summary>{payload.sources?.map(s=><p key={s.id}><EvidenceLink source={s}/></p>)}</details></>:
         <p>{data.insight?.status==='pending'||data.insight?.status==='processing'?'Preparing an update from your analyzed reports…':'An AI update will appear after new reports are analyzed. Your dated readings are available in Biomarkers.'}</p>}
     </section>
-    <section className="panel section"><h2>Confirmed follow-ups</h2><ErrorMessage error={error}/>
+    <section className="panel section followup-panel"><p className="eyebrow">YOUR NEXT STEPS</p><h2>Follow-ups to keep track of</h2><ErrorMessage error={error}/>
       {data.followups?.filter(f=>f.status==='confirmed').map(f=><div key={f.id}><p>{f.payload.text}</p><button className="button secondary" onClick={()=>update(f.id,'completed')}>Mark completed</button></div>)}
       {!data.followups?.some(f=>f.status==='confirmed')&&<p>Review clinician instructions in your Timeline and confirm the follow-ups you want to track.</p>}
     </section>
@@ -132,4 +133,16 @@ export function VisitPreparation(){
       </>}
     </section>)}
   </>
+}
+
+
+export function FeaturedMeasurements({series}) {
+  const preferred=['Platelets','HbA1c','CRP'].map(name=>series.find(s=>s.name===name)).filter(Boolean)
+  const selected=preferred.length?preferred:series.slice(0,3)
+  if(!selected.length)return null
+  return <section className="measurement-section"><div className="section-head"><div><p className="eyebrow">FOLLOW THE PATTERN</p><h2>Your measurements</h2></div><Link to="/biomarkers">Explore all biomarkers</Link></div><div className="measurement-cards">{selected.map(s=>{
+    const latest=s.points.at(-1),previous=s.points.at(-2),points=s.points.slice(-8)
+    const times=points.map(p=>Date.parse(p.date)),values=points.map(p=>p.numeric),start=Math.min(...times),duration=Math.max(...times)-start||1,low=Math.min(...values),span=Math.max(...values)-low||1
+    return <Link className="measurement-card" key={s.name+s.unit} to={'/biomarkers?test='+encodeURIComponent(s.name)}><div className="section-head"><h3>{s.name}</h3><span className={'reading-flag '+(latest.flag==='within'?'within':'attention')}>{latest.flag==='within'?'Within range':latest.flag==='above'?'Above range':latest.flag==='below'?'Below range':'Range unavailable'}</span></div><div className="measurement-value">{latest.canonical_value}<small>{s.unit}</small></div><svg viewBox="0 0 280 55" aria-hidden="true"><polyline points={points.map(p=>`${5+270*(Date.parse(p.date)-start)/duration},${48-40*(p.numeric-low)/span}`).join(' ')} fill="none" stroke="currentColor" strokeWidth="2"/><circle cx={5+270*(Date.parse(latest.date)-start)/duration} cy={48-40*(latest.numeric-low)/span} r="3" fill="currentColor"/></svg><p>{latest.date}{previous&&<span>Previous {previous.canonical_value} {s.unit}</span>}</p></Link>
+  })}</div></section>
 }
