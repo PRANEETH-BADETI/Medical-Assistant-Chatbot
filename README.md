@@ -42,7 +42,7 @@ npm ci
 npm run dev
 ```
 
-Open [VitaAI](http://127.0.0.1:5173). Create an account with an example.com address and a password of at least 12 characters. Read the six-digit code in [Mailpit](http://127.0.0.1:8025), verify your account, and sign in. The browser keeps the 30-minute token in memory, so reloading the tab requires signing in again.
+Open [VitaAI](http://127.0.0.1:5173). Create an account with an example.com address, a password of at least 12 characters and a matching password confirmation. Read the six-digit code in [Mailpit](http://127.0.0.1:8025), verify your account, and sign in. Browser sessions use an HttpOnly cookie and survive refreshes without a 30-minute logout. Sign out to revoke the current browser session. See [hosting instructions](docs/HOSTING.md) for the separate HTTPS deployment configuration.
 
 From **My records**, upload a synthetic document and wait for processing. Open the original or compare a lab result with its source page before submitting a correction. **Ask about this report** scopes a new conversation to that report. The Assistant also supports general questions, such as “What is a CBC?” Use **Settings** to find the report and conversation deletion controls or sign out.
 

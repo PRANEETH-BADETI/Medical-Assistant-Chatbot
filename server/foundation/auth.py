@@ -17,8 +17,8 @@ from redis.exceptions import RedisError
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 
-from .dependencies import CurrentAccount, Database
-from .models import Account, PatientProfile, SignupChallenge
+from .dependencies import CurrentAccount, Database, SESSION_COOKIE, check_browser_origin
+from .models import Account, PatientProfile, SignupChallenge, BrowserSession
 
 
 TOKEN_SECONDS = 1800
@@ -198,3 +198,35 @@ def login(form: Annotated[OAuth2PasswordRequestForm, Depends()], request: Reques
 @router.get("/me")
 def me(account: CurrentAccount):
     return {"id": account.id, "email": account.email}
+
+
+@router.post('/browser-session')
+def browser_login(form: Annotated[OAuth2PasswordRequestForm, Depends()], request: Request, response: Response, db: Database):
+    check_browser_origin(request)
+    result = login(form, request, db)
+    claims = jwt.decode(result['access_token'], request.app.state.settings.secret_key,
+                        algorithms=['HS256'], audience='vitaai-api', issuer='vitaai')
+    # Re-login replaces this browser's previous session, without affecting other devices.
+    old = request.cookies.get(SESSION_COOKIE, '')
+    if old:
+        previous = db.get(BrowserSession, hashlib.sha256(old.encode()).hexdigest())
+        if previous: db.delete(previous)
+    secret = secrets.token_urlsafe(48)
+    from uuid import UUID
+    db.add(BrowserSession(digest=hashlib.sha256(secret.encode()).hexdigest(), account_id=UUID(claims['sub'])))
+    db.commit()
+    response.set_cookie(SESSION_COOKIE, secret, httponly=True, secure=request.app.state.settings.allowed_origin.startswith('https://'),
+                        samesite='strict', max_age=400 * 86400, path='/')
+    return {'authenticated': True}
+
+
+@router.post('/logout', status_code=204)
+def browser_logout(request: Request, response: Response, db: Database):
+    check_browser_origin(request)
+    secret = request.cookies.get(SESSION_COOKIE, '')
+    if secret:
+        session = db.get(BrowserSession, hashlib.sha256(secret.encode()).hexdigest())
+        if session: db.delete(session)
+        db.commit()
+    response.delete_cookie(SESSION_COOKIE, path='/', httponly=True,
+                           secure=request.app.state.settings.allowed_origin.startswith('https://'), samesite='strict')

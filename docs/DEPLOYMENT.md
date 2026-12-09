@@ -1,5 +1,7 @@
 # Private synthetic demo
 
+For the complete single-server HTTPS stack, use [HOSTING.md](HOSTING.md), `compose.hosted.yaml` and the frontend Dockerfile. The instructions below also retain the older local/private alternatives. Public deployment and hosted AI acceptance have not been completed.
+
 Use a fresh Compose project and generated accounts and reports. The API, development mail inbox, and preview bind to loopback. The database and originals use named volumes. Keep those volumes and the environment file private.
 
 ## Local AI for development

@@ -6,40 +6,43 @@ const Session = createContext(null)
 export function SessionProvider({ children }) {
   const [session, setSession] = useState(null)
   const [notice, setNotice] = useState('')
+  const [restoring, setRestoring] = useState(true)
 
-  const signOut = useCallback((message = '') => {
+  const signOut = useCallback(async (message = '') => {
+    await request('/auth/logout', { method: 'POST' })
     setSession(null)
     setNotice(message)
   }, [])
 
   useEffect(() => {
-    if (!session) return
-    const expiry = setTimeout(() => signOut('Your session expired. Sign in again.'), 30 * 60 * 1000)
-    return () => clearTimeout(expiry)
-  }, [session, signOut])
+    let active = true
+    request('/auth/me').then(account => { if (active) setSession({ account }) })
+      .catch(() => {}).finally(() => { if (active) setRestoring(false) })
+    return () => { active = false }
+  }, [])
 
   async function signIn(email, password) {
-    const { access_token: token } = await request('/auth/login', {
+    await request('/auth/browser-session', {
       method: 'POST', body: new URLSearchParams({ username: email, password }),
     })
-    const account = await request('/auth/me', { token })
+    const account = await request('/auth/me')
     setNotice('')
-    setSession({ account, token })
+    setSession({ account })
   }
 
-  const token = session?.token
   const api = useCallback(async (path, options) => {
     try {
-      return await request(path, { ...options, token })
+      return await request(path, options)
     } catch (error) {
-      if (token && error.status === 401) {
-        setSession(current => current?.token === token ? null : current)
-        setNotice('Your session expired. Sign in again.')
+      if (error.status === 401) {
+        setSession(null)
+        setNotice('Please sign in to continue.')
       }
       throw error
     }
-  }, [token])
+  }, [])
 
+  if (restoring) return <main><p role="status">Restoring your session…</p></main>
   return <Session.Provider value={{ account: session?.account, notice, signIn, signOut, api }}>
     {children}
   </Session.Provider>

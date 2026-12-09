@@ -21,6 +21,13 @@ class Account(Base):
     active: Mapped[bool] = mapped_column(Boolean, default=True)
 
 
+class BrowserSession(Base):
+    __tablename__ = "vitaai_browser_sessions"
+    digest: Mapped[str] = mapped_column(String(64), primary_key=True)
+    account_id: Mapped[UUID] = mapped_column(ForeignKey("vitaai_accounts.id", ondelete="CASCADE"), index=True)
+    created_at: Mapped[int] = mapped_column(BigInteger, default=lambda: int(time()))
+
+
 class SignupChallenge(Base):
     __tablename__ = "vitaai_signup_challenges"
 

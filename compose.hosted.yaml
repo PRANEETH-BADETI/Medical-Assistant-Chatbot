@@ -1,0 +1,57 @@
+# Use with compose.yaml AND compose.supabase.yaml; no laptop Ollama endpoint.
+services:
+  api:
+    restart: unless-stopped
+    ports: !reset []
+    environment:
+      CLIENT_ORIGIN: ${CLIENT_ORIGIN:?Set the exact HTTPS origin}
+      RAG_MODEL_URL: http://embeddings:11434
+    depends_on: !override
+      migrate:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
+      embeddings:
+        condition: service_started
+  worker:
+    restart: unless-stopped
+    environment:
+      RAG_MODEL_URL: http://embeddings:11434
+    depends_on:
+      embeddings:
+        condition: service_started
+  scheduler:
+    restart: unless-stopped
+  redis:
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - broker:/data
+  embeddings:
+    # Official 0.40.21 Linux amd64 manifest, checked before selecting.
+    image: ollama/ollama:0.40.21@sha256:0d86bde2e2f8bb0fd4798d233811601dead1f662d72164283f77e73ba1530fae
+    platform: linux/amd64
+    restart: unless-stopped
+    environment:
+      OLLAMA_NO_CLOUD: "1"
+    volumes:
+      - embedding_models:/root/.ollama
+  web:
+    build: ./client
+    restart: unless-stopped
+    environment:
+      VITAAI_DOMAIN: ${VITAAI_DOMAIN:?Set the public hostname without https://}
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      api:
+        condition: service_started
+volumes:
+  broker:
+  embedding_models:
+  caddy_data:
+  caddy_config:

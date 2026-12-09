@@ -35,6 +35,7 @@ export function AccountAccess() {
       if (mode === 'login') {
         await signIn(email.trim(), password)
       } else if (mode === 'register') {
+        if (password !== fields.get('confirmPassword')) throw new Error('Passwords do not match.')
         await request('/auth/register', { method: 'POST', body: { email: email.trim(), password } })
         changeMode('verify')
       } else {
@@ -72,6 +73,8 @@ export function AccountAccess() {
               autoComplete={mode === 'register' ? 'new-password' : 'current-password'}
               value={password} onChange={event => setPassword(event.target.value)} required />
               {mode === 'register' && <small>Use at least 12 characters.</small>}</label>}
+          {mode === 'register' && <label>Confirm password<input type="password" name="confirmPassword"
+            autoComplete="new-password" maxLength={256} minLength={12} required /></label>}
           <button className="button primary" disabled={busy}>{busy ? 'Please wait…' : title} <ArrowRight size={17} /></button>
         </form>
         <div className="auth-options">
@@ -87,11 +90,13 @@ export function AccountAccess() {
 
 export function Settings() {
   const { account, signOut } = useSession()
+  const [error, setError] = useState(null)
   return <>
     <PageHeading title="Settings">Manage your session and find your privacy controls.</PageHeading>
     <section className="panel section"><h2><LockKeyhole size={19} /> Account</h2>
       <p>Signed in as <strong className="break-all">{account.email}</strong></p>
-      <button className="button secondary" onClick={() => signOut()}>Sign out</button>
+      <ErrorMessage error={error} />
+      <button className="button secondary" onClick={() => signOut().catch(setError)}>Sign out</button>
     </section>
     <section className="panel section"><h2><ShieldCheck size={19} /> Your data</h2>
       <p>Delete an original and its extracted values from Records. Citations to a deleted report are removed from chat history. Delete a conversation to remove your questions from it.</p>
