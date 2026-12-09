@@ -113,3 +113,40 @@ The final broad question, "What changed in my blood test?", generated a cited lo
 The redesigned desktop overview was inspected with the supplied fictional 35-report history. A 390-pixel mobile biomarker screen was also inspected without horizontal overflow. Background refresh retains visible data. Browser file selection stalled in the automation tool; no upload was submitted by that action. The two new uploads were completed through the actual authenticated API instead, then their records and values were inspected in the browser. This run does not claim a successful new browser file-picker upload. An earlier milestone did verify browser uploads.
 
 The first cold Gemma greeting took 151.58 seconds; a native-PDF processing job took 117.57 seconds. Earlier local cited answers took approximately 84-85 seconds. These individual CPU observations are not aggregate benchmarks. Startup prewarms the model, keeps it loaded for 30 minutes and uses one document worker. Local episode proposals were empty in this fixture; broader episode quality remains unverified. Public deployment, clinical use, operational capacity, backup restoration and current Brevo inbox delivery remain outside the verified result.
+
+## Broader synthetic-history evaluation
+
+All 35 supplied fictional records were submitted again through the actual port-5173 API. Content deduplication preserved the same 35 records. The evaluation guide was never uploaded. A TXT CBC was also selected, uploaded and opened in the browser: the picker accepted TXT, but a separate frontend extension check had omitted it. That check is corrected.
+
+The initial saved history had 85 results, 18 measurement series and 12 clinical events. Browser inspection checked eight platelet readings, four HbA1c readings, six CRP readings and the report-date timeline. The biomarker screen now distinguishes the latest change from the overall change: a recent rise can coexist with an overall decline and a latest result outside its printed range.
+
+Six representative records received fresh local analysis, spanning TXT, native PDF and an ECG image. Tests exposed dropped five-column text tables, narrative/admin fields counted as laboratory results, omitted clinical-event arrays and inappropriate report categories. Parser/schema corrections were exercised on four affected records. An unchanged, source-validated cached AI extraction was reused to backfill the qualitative TXT result after the final parser correction; that backfill is not a new model success. Full regression: 76 passed, one dependency warning, 99.85 seconds. The client build passed.
+
+Broader local AI quality has **not** passed acceptance. Observed failures include a 360.52-second timeout, citation/number rejections, an HTTP 500 during a long request, historical medication mentions described as current use, and an incorrect inference from a negative test. The latter two can pass numeric checks. A saved analyzed status and passing contract tests therefore do not demonstrate clinical correctness. The graph now releases database transactions during inference and checks concurrent conversation changes before saving; the underlying OperationalError was not conclusively attributed to a specific database timeout. Safe SQLSTATE diagnostics were added.
+
+During testing, a direct Compose rebuild used older environment port settings and temporarily disconnected the preview proxy. The intended port-8013 mapping was restored with `scripts/run.ps1`. Use that startup path for this configured workspace. No paid model tests or public deployment were performed.
+
+Further checks distinguished validation success from answer quality. A revised overview generated but described older measurements as recent. A generated sugar answer mixed unrelated fever findings with old glucose data and an unsupported causal explanation. These are quality failures despite source/number checks. General PET education generated with two retrieved references in 67.72 seconds, a greeting generated in 5.77 seconds, and the urgent-symptom path returned its expected emergency boundary in 0.56 seconds.
+
+The automatic update failed immediately because Ollama returned HTTP 400 for a prompt longer than its context window. This was confirmed from the native error response, rather than inferred from a timeout. Compact source links reduced the measured prompt from 19,180 to 15,875 characters; output bounds were also reduced. This is a resource correction, not a clinical-quality result. HTTP status diagnostics now omit response payloads. Later focused retests are reported separately so earlier failures are not counted as passes.
+
+### Final focused local checks
+
+After the final code changes, `python -m pytest server/tests -q --tb=short` passed 86 tests with one dependency warning in 88.86 seconds. The client build passed (323.33 kB JavaScript, 100.94 kB gzip), and `scripts/run.ps1` verified the running backend fingerprint and intended proxy target. These regression checks include mocked generation contracts; they do not override the following live failures.
+
+Four fresh conversations used the actual authenticated port-5173 API and local Gemma 3 4B:
+
+| Patient request | Result | Seconds |
+| --- | --- | ---: |
+| Recent health overview and doctor discussion | `invalid_evidence`, unsupported number after one repair | 295.70 |
+| Blood-test and recent platelet trend | `invalid_evidence`, unsupported count-unit conversion | 142.67 |
+| Sugar history in everyday language | `invalid_evidence`, unsupported number after one repair | 284.45 |
+| Missing brain MRI report | `local_ai_unavailable`; native model-list request returned HTTP 500 | 4.34 |
+
+The local model-list endpoint subsequently recovered without a restart. The MRI case did not establish correct missing-report handling. No final personal-answer case passed. Across intermediate builds, 13 distinct scenarios also covered follow-ups, CRP, recorded conditions/medications, stomach/heart reports, pending investigations, medication boundaries, PET education, greetings and urgent symptoms. Earlier generated overview/sugar replies had temporal or causal errors; they are failures, not passes. The four final retests are a separate set and not an aggregate benchmark.
+
+The automatic update now completes and is visible in the browser, but its content fails the manual review: it omits the latest platelet rise and the newer recorded positive parasite result. A negative-test explanation adds an unsupported interpretation. Document summaries can also confuse historical medication with current use or wrongly attribute a finding to a negative test. Schema, citation and number validation do not catch all these errors. Personal answer and summary quality remain acceptance blockers; this local configuration is not ready for clinical use or a production-readiness claim.
+
+Final live inventory: 35 records, 85 extracted results, 19 measurement series, 18 clinical events, no reports processing. The browser showed the final summary, actual failed blood-test reply, conversation headings and exact source-linked platelet history. The latest change was +51 from the prior reading, while the overall change was -140 from the earliest reading; the latest value remained below its printed range. No evaluation guide was uploaded. Only six representative records received fresh local analysis, with four affected records subsequently corrected/reprocessed; not all 35 were regenerated locally.
+
+Generation remained local throughout. The durable Gemini budget ledger was unchanged at 96 calls and 848,916 microdollars of maximum reservations against a 1,000,000-microdollar allowance; these are reservations, not actual billing. No new Brevo delivery test, public deployment or paid provider generation was performed. Raw reports, prompts, answers and the evaluation guide remain outside Git.

@@ -23,10 +23,20 @@ REPORT_KINDS = {
     "radiology_report": r"\b(?:radiology report|imaging report)\b",
     "discharge_note": r"\bdischarge (?:summary|note)\b",
     "consultation_note": r"\bconsultation (?:summary|note)\b",
+    "procedure_report": r"\b(?:upper gi endoscopy|endoscopy report)\b",
+    "cardiology_report": r"\b(?:ecg report|electrocardiogram report)\b",
 }
 
 def explicit_lab_title(text):
     return bool(re.search(r'(?im)^\s*(?:complete blood count(?:\s*\(cbc\))?|laboratory (?:report|results))\s*$',text))
+
+def explicit_report_kind(text):
+    if explicit_lab_title(text): return 'lab_report'
+    for kind, titles in [('consultation_note',r'patient history|blood pressure review|outpatient consultation|clinical review|acute fever review|gastroenterology follow[ -]up'),
+                         ('procedure_report',r'upper gi endoscopy|endoscopy report'),
+                         ('cardiology_report',r'ecg report|electrocardiogram report')]:
+        if re.search(r'(?im)^\s*(?:'+titles+r')\s*$',text): return kind
+    return None
 
 RangeFlag = Literal["below", "above", "within", "unavailable", "indeterminate"]
 
@@ -144,6 +154,8 @@ def decimal_value(text: str) -> Decimal:
 
 def range_flag(value: str, reference: str | None) -> RangeFlag:
     patient = VALUE.fullmatch(value)
+    if not patient and value.casefold() in TEXT_VALUES:
+        return "unavailable"
     if not reference:
         return "unavailable"
     if not patient or patient[1] not in (None, "="):
@@ -181,7 +193,11 @@ def lab_values(name: str, value: str, unit: str | None, reference: str | None) -
 def lab_rows(page: Page) -> tuple[list[tuple[int, str, LabValues, bool]], bool]:
     rows = []
     ambiguous = False
-    for source in page.text.splitlines():
+    lines=page.text.splitlines()
+    # A verified table header distinguishes rows from patient/admin pipe fields.
+    headers=[i for i,line in enumerate(lines) if re.match(r'^\s*(?:test|test name|analyte)\s*\|\s*(?:result|value)\s*\|\s*unit\s*\|',line,re.I)]
+    if headers: lines=lines[headers[0]+1:]
+    for source in lines:
         line = source.strip()
         fields = (
             [part.strip() for part in line.split("|")] if "|" in line else re.split(r"\s{2,}", line)
@@ -192,10 +208,10 @@ def lab_rows(page: Page) -> tuple[list[tuple[int, str, LabValues, bool]], bool]:
         if len(fields) < 3:
             ambiguous |= "|" in line
             continue
-        if len(fields) != 4:
+        if len(fields) not in (4,5):
             ambiguous |= "|" in line or bool(VALUE.fullmatch(fields[1]))
             continue
-        name, value, unit, reference = fields
+        name, value, unit, reference = fields[:4]
         if not name or len(source) > 2000 or any(len(field) > 160 for field in fields):
             ambiguous = True
             continue
@@ -228,6 +244,8 @@ def extract_document(path: Path, media_type: str) -> Extraction:
         (item for item, pattern in REPORT_KINDS.items() if re.search(pattern, header, re.I)),
         "unknown",
     )
+    if kind=='unknown' and any(re.search(r'(?im)^\s*(?:test|test name|analyte)\s*\|\s*(?:result|value)\s*\|\s*unit\s*\|',page.text) for page in pages):
+        kind='lab_report'
     dates = {date.strip() for date in re.findall(r"\breport date[ \t]*:[ \t]*([^\r\n]+)", header, re.I)}
     matched_date = next(iter(dates)) if len(dates) == 1 else ""
     report_date = matched_date if 0 < len(matched_date) <= 40 else None

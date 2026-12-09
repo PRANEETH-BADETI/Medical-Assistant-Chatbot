@@ -11,7 +11,7 @@ from types import SimpleNamespace
 from pydantic import BaseModel, ConfigDict, Field
 
 from .answering import SOURCE_DIRECTIVES, SelectionError, ModelUnavailable
-from .extraction import Extraction, ExtractionError, lab_values, run_tool, explicit_lab_title
+from .extraction import Extraction, ExtractionError, lab_values, run_tool, explicit_lab_title, explicit_report_kind
 from .generation import NUMBER, UNSAFE_FORMAT
 from .retrieval import INJECTION
 
@@ -30,11 +30,13 @@ SYSTEM = (
     "transcribe documented findings, impression and recommendations. Transcribe only legible prescription "
     "items and instructions as recorded. For consultation and discharge notes, extract explicit facts. "
     "Also extract events: only explicitly recorded conditions, symptoms, medications, allergies, findings and clinician follow-up instructions; never infer a diagnosis. Include event date when printed. "
+    "Use events for clinical history and follow-ups; do not put patient IDs, dates or narrative findings in labs. A medication history is a dated mention, not confirmation of current use. "
+    "Mark uncertain only when transcription is unclear, not simply because a dose, cause or diagnosis is missing. "
     "Flag uncertain fields. Use null for missing dates, units and reference ranges. Summarize supported "
-    "readable clinical results in a short non-empty summary. Follow the printed document title for classification: a CBC is a lab report, not radiology. "
+    "readable clinical results in a short non-empty plain-language summary, without advice, inference or diagnosis. Follow the printed document title for classification: a CBC is a lab report, not radiology. "
     "Exclude administrative headers, disclaimers and patient IDs from clinical findings. Synthetic labels are metadata, not reasons to omit extraction. "
-    "facts in plain language, with no advice, inference or diagnosis. You may suggest a question to ask "
-    "a clinician about a documented finding. No HTML or web links."
+    "Report negative tests as negative; do not add exclusions, explanations or possible causes unless the report explicitly states them. "
+    "You may suggest a question to ask a clinician about a documented finding. No HTML or web links."
 )
 
 
@@ -65,7 +67,7 @@ class Lab(Fact):
 class DocumentAnalysis(BaseModel):
     model_config = ConfigDict(strict=True, str_strip_whitespace=True)
     kind: Literal["lab_report", "radiology_report", "prescription", "consultation_note",
-                  "discharge_note", "imaging_film", "unreadable", "unknown"]
+                  "discharge_note", "procedure_report", "cardiology_report", "imaging_film", "unreadable", "unknown"]
     labs: list[Lab] = Field(max_length=80)
     events: list[ClinicalEvent] = Field(default_factory=list, max_length=30)
     findings: list[Fact] = Field(max_length=20)
@@ -156,6 +158,13 @@ def merge_analysis(base: Extraction, result: DocumentAnalysis, pages, visual: bo
         if not visual and not all(normalized(value) in normalized(page.text) for value in fields if value):
             uncertain_fields = True
             continue
+        if normalized(item.label) in {'patient name','patient id','report date','date of birth','age','sex','gender','name'}:
+            continue
+        if isinstance(item,Lab) and not item.unit and not item.reference and lab_values(item.label,item.value,None,None)['value_type']=='text':
+            from .extraction import TEXT_VALUES
+            if item.value.casefold() not in TEXT_VALUES:
+                data['findings'].append({k:v for k,v in item.model_dump().items() if k in Fact.model_fields})
+                continue
         unsure = item.uncertain
         uncertain_fields |= unsure
         if isinstance(item, Lab):
@@ -185,7 +194,7 @@ def merge_analysis(base: Extraction, result: DocumentAnalysis, pages, visual: bo
     if uncertain_fields:
         data["status"] = "partially_analyzed"
         data["note"] = "Some extracted fields are uncertain. Available results and their source pages are shown."
-    elif (base.needs_review or result.kind == "unknown") and not rows and not data["findings"]:
+    elif (base.needs_review or result.kind == "unknown") and not rows and not data["findings"] and not data['events']:
         data["status"] = "needs_review"
     if result.labs:
         data["reported_flags"] = [
@@ -196,6 +205,6 @@ def merge_analysis(base: Extraction, result: DocumentAnalysis, pages, visual: bo
     report_date = base.report_date or (
         result.report_date if result.report_date and result.report_date in supported else None
     )
-    kind='lab_report' if rows and explicit_lab_title(supported) else result.kind if result.kind != "unknown" else base.kind
+    kind=explicit_report_kind(supported) or (result.kind if result.kind != "unknown" else base.kind)
     return replace(base, kind=kind, report_date=report_date,
                    results=list(rows.values()), needs_review=data["status"] != "analyzed", analysis=data)

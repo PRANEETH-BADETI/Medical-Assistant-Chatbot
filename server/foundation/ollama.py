@@ -8,7 +8,7 @@ from urllib.request import Request
 from pydantic import ValidationError
 
 from .answering import LocalModel, ModelUnavailable, SelectionError
-from .extraction import explicit_lab_title
+from .extraction import explicit_lab_title, explicit_report_kind
 
 logger = logging.getLogger(__name__)
 
@@ -32,11 +32,28 @@ def source_schema(shape, parts):
             for value in node: constrain(value)
     constrain(schema)
     if shape.__name__=='AgentAnswer':
+        schema['properties']['paragraphs']['minItems']=2
         schema['properties']['paragraphs']['maxItems']=3
         schema['$defs']['AgentParagraph']['properties']['text']['maxLength']=650
-    if shape.__name__=='DocumentAnalysis' and explicit_lab_title('\n'.join(p.get('text','') for p in parts)):
-        schema['properties']['kind']['enum']=['lab_report']
-        schema['properties']['summary']={'type':'string','minLength':20,'maxLength':800}
+        schema['$defs']['AgentParagraph']['properties']['sources']['maxItems']=4
+    if shape.__name__=='Insight':
+        schema['properties']['summary']['maxLength']=700
+        schema['properties']['changes']['maxItems']=4
+        schema['properties']['changes']['items']['maxLength']=180
+        schema['properties']['questions']['maxItems']=3
+        schema['properties']['questions']['items']['maxLength']=160
+        schema['properties']['episodes']['maxItems']=2
+        schema['$defs']['Episode']['properties']['title']['maxLength']=80
+    if shape.__name__=='DocumentAnalysis':
+        schema['required']=list(dict.fromkeys([*schema.get('required',[]),'events']))
+        text='\n'.join(p.get('text','') for p in parts)
+        kind=explicit_report_kind(text)
+        if kind: schema['properties']['kind']['enum']=[kind]
+        if kind=='procedure_report' or re.search(r'(?im)^\s*patient history\s*$',text):
+            schema['properties']['labs']['maxItems']=0
+        if re.search(r'(?im)^\s*patient history\s*$',text):
+            schema['properties']['findings']['maxItems']=0
+        if kind: schema['properties']['summary']={'type':'string','minLength':20,'maxLength':800}
     return schema
 
 
@@ -85,7 +102,7 @@ class Ollama:
                 "\nReturn only JSON matching this schema:\n" + json.dumps(schema)}, user],
             "format": schema,
             "options": {"temperature": 0, "num_ctx": context,
-                        "num_predict": 4096 if "labs" in shape.model_fields else 768 if shape.__name__=='AgentAnswer' else 512 if shape.__name__=='Decision' else 1536},
+                        "num_predict": 4096 if "labs" in shape.model_fields else 768 if shape.__name__ in ('AgentAnswer','Insight') else 512 if shape.__name__=='Decision' else 1536},
         }
         started = monotonic()
         result = self.client.post("/api/chat", payload, timeout=timeout or self.request_timeout)

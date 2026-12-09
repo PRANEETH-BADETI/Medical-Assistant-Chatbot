@@ -1,4 +1,6 @@
 import json
+import logging
+from urllib.error import HTTPError
 import math
 import re
 from http.client import HTTPException as HTTPClientError
@@ -115,6 +117,9 @@ class LocalModel:
             if not isinstance(decoded, dict):
                 raise SelectionError("Unexpected model response")
             return decoded
+        except HTTPError as error:
+            logging.getLogger(__name__).warning('Local model HTTP %s',error.code)
+            raise ModelUnavailable(f'Local model HTTP {error.code}') from None
         except (OSError, HTTPClientError, ValueError):
             raise ModelUnavailable("Local model unavailable") from None
 

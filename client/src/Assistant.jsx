@@ -38,7 +38,7 @@ function Citation({ source }) {
 function Message({ message }) {
   const user = message.role === 'user'
   const grouped = [...new Map((message.citations || []).map(source => [source.document_id ? source.document_id + ':' + source.page : source.url || source.source_id, source])).values()]
-  const actions = {get_patient_summary:'Read recorded history',search_medical_records:'Searched your records',get_latest_results:'Checked latest results',get_biomarker_history:'Read dated measurements',compare_biomarker_history:'Compared measurements over time',get_care_episodes:'Reviewed dated clinical records',get_medication_history:'Checked recorded medications',get_pending_followups:'Read clinician instructions',search_medical_knowledge:'Searched medical references'}
+  const actions = {verify_answer:'Revised details against report sources',get_patient_summary:'Read recorded history',search_medical_records:'Searched your records',get_latest_results:'Checked latest results',get_biomarker_history:'Read dated measurements',compare_biomarker_history:'Compared measurements over time',get_care_episodes:'Reviewed dated clinical records',get_medication_history:'Checked recorded medications',get_pending_followups:'Read clinician instructions',search_medical_knowledge:'Searched medical references'}
   return <li className={'message ' + (user ? 'message-user' : 'message-assistant')}>
     <h3>{user ? 'You' : 'VitaAI'}</h3>
     {user ? <p>{message.question}</p> : <ReplyText text={message.answer} />}

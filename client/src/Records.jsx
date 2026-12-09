@@ -123,7 +123,7 @@ export function Records() {
             )
           }
 
-          if (!/\.(pdf|png|jpe?g)$/i.test(file.name)) {
+          if (!/\.(pdf|txt|png|jpe?g)$/i.test(file.name)) {
             throw new Error(
               'Unsupported file format. Use PDF, TXT, PNG or JPEG.'
             )

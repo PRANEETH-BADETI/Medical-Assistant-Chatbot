@@ -16,7 +16,7 @@ from .dependencies import CurrentAccount, Database
 from . import generation, routing
 from .records import owned_documents
 from .models import Document
-from .retrieval import REPORT_OVERVIEW, Evidence, find_lab_values, resolve_evidence, retrieve_general, retrieve_private
+from .retrieval import REPORT_OVERVIEW, Evidence, find_lab_values, resolve_evidence, resolve_evidence_batch, retrieve_general, retrieve_private
 
 
 router = APIRouter(prefix="/conversations", tags=["assistant"])
@@ -282,17 +282,17 @@ def messages(
     if before is not None:
         statement = statement.where(ConversationMessage.sequence < before)
     history = db.scalars(statement.order_by(ConversationMessage.sequence.desc()).limit(limit)).all()
+    references=db.scalars(select(AnswerCitation).where(AnswerCitation.message_id.in_([m.id for m in history])).order_by(AnswerCitation.position)).all()
+    resolved=resolve_evidence_batch(db,account.id,[citation_source(ref) for ref in references])
+    linked={}
+    for ref,item in zip(references,resolved):
+        if item:linked.setdefault(ref.message_id,[]).append(item)
     response = []
     for message in reversed(history):
         if message.role == "user" or message.answer_kind not in ("evidence", "generated", "social"):
             response.append(include_inventory(db, account.id, response_message(message, message.answer_kind)))
             continue
-        citations = db.scalars(
-            select(AnswerCitation).where(AnswerCitation.message_id == message.id).order_by(AnswerCitation.position)
-        )
-        evidence = redact_unsafe_passages([
-            item for ref in citations if (item := resolve_evidence(db, account.id, *citation_source(ref)))
-        ])
+        evidence = redact_unsafe_passages(linked.get(message.id,[]))
         response.append(response_message(message, message.answer_kind if evidence or message.answer_kind == "social" else "source_removed", evidence))
     return response
 
@@ -423,6 +423,10 @@ def agent_exchange(conversation, conversation_id, payload, request, db, account)
     if payload.document_id:
         document=db.scalar(owned_documents(account.id).where(Document.id==payload.document_id))
         if document is None: raise HTTPException(404,"Report not found")
+    account_id=account.id
+    starting_sequence=conversation.next_sequence
+    # Inference may take minutes on a CPU. Do not keep a connection/row lock idle.
+    db.commit()
     guarded=guardrail(payload.question,explain_reports=True)
     if guarded not in ('urgent','unsafe_request'): guarded=None
     evidence=[];result=None
@@ -434,7 +438,7 @@ def agent_exchange(conversation, conversation_id, payload, request, db, account)
                 result=generation.greet(request.app.state.explainer,payload.question)
             else:
                 result,evidence=run(request.app.state.explainer,request.app.state.embedder,db,
-                    account.id,conversation_id,payload.question,payload.document_id,payload.scope=='general')
+                    account_id,conversation_id,payload.question,payload.document_id,payload.scope=='general')
             kind='generated' if evidence else 'social'
         except ModelUnavailable:
             kind='local_ai_unavailable' if request.app.state.settings.ai_provider=='ollama' else 'ai_unavailable'
@@ -442,6 +446,9 @@ def agent_exchange(conversation, conversation_id, payload, request, db, account)
             logging.getLogger(__name__).warning('Agent validation failed: %s',str(error))
             kind='invalid_evidence'
     scope='general' if payload.scope=='general' or not any(e.document_id for e in evidence) else 'records'
+    conversation=require_conversation(db,account_id,conversation_id,lock=True)
+    if conversation.next_sequence!=starting_sequence:
+        raise HTTPException(409,'Conversation changed while answering. Please send your question again.')
     sequence=conversation.next_sequence;conversation.next_sequence+=2
     user=ConversationMessage(conversation_id=conversation_id,sequence=sequence,role='user',
         question=payload.question,scope=scope,document_context=payload.document_id,subject=payload.question)

@@ -49,7 +49,7 @@ export function Biomarkers() {
       {active && <section className="panel section">
         <p className="eyebrow">YOUR MEASUREMENT HISTORY</p><h2>{active.name}</h2>
         <p>{active.points.length} readings · {active.unit}{active.context!=='unspecified'&&` | ${active.context}`}{active.specimen!=='unspecified'&&` | ${active.specimen}`}</p>
-        {active.points.length>1 && <p className="notice">{active.direction} by {Math.abs(active.change).toLocaleString(undefined,{maximumFractionDigits:3})} {active.unit} since {active.points[0].date}. A change alone does not identify its cause.</p>}
+        {active.points.length>1 && <div className="notice"><p><strong>Latest change:</strong> {active.recent_change>0?'Up':active.recent_change<0?'Down':'Unchanged'}{active.recent_change!==0&&` ${Math.abs(active.recent_change).toLocaleString(undefined,{maximumFractionDigits:3})} ${active.unit}`} since {active.points.at(-2).date}. Latest result: {({within:'within the printed range',above:'above the printed range',below:'below the printed range'})[active.points.at(-1).flag]||'printed range unavailable'}.</p><p>Overall: {active.direction} by {Math.abs(active.change).toLocaleString(undefined,{maximumFractionDigits:3})} {active.unit} since {active.points[0].date}. A change alone does not identify its cause.</p></div>}
         <TrendChart series={active} /><Link className="button secondary" to="/assistant">Discuss these changes with the assistant</Link>
       </section>}
     </div>

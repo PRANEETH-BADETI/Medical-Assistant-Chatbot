@@ -249,3 +249,28 @@ def resolve_evidence(db: Session, account_id: UUID, source_id: UUID, kind: str, 
         return None
     evidence = render(*row)
     return None if INJECTION.search(evidence.text) else evidence
+
+
+def resolve_evidence_batch(db: Session, account_id: UUID, references, *, lock=False):
+    """Resolve ordered source references with bounded, owner-scoped queries."""
+    references=list(references)
+    groups={kind:{source_id for source_id,k in references if k==kind} for kind in ('document','lab','knowledge')}
+    if lock and (groups['document'] or groups['lab']):
+        chunks=select(DocumentPage.document_id).join(DocumentChunk,DocumentChunk.page_id==DocumentPage.id).where(DocumentChunk.id.in_(groups['document']))
+        labs=select(DocumentPage.document_id).join(LabResult,LabResult.page_id==DocumentPage.id).where(LabResult.id.in_(groups['lab']))
+        # Lock every private parent in the same order before reading fresh values.
+        parents=visible_documents(select(Document.id),account_id,None).where(Document.id.in_(chunks.union(labs)))
+        db.execute(parents.order_by(Document.id).with_for_update(of=Document)).all()
+    found={}
+    for kind,statement,table,render in [('document',private_chunks(account_id),DocumentChunk,private_evidence),
+                                       ('lab',private_labs(account_id),LabResult,lab_evidence)]:
+        if groups[kind]:
+            rows=db.execute(statement.where(table.id.in_(groups[kind])).execution_options(populate_existing=lock)).all()
+            for row in rows:
+                item=render(*row)
+                if not INJECTION.search(item.text):found[(item.id,kind)]=item
+    if groups['knowledge']:
+        for passage in db.scalars(public_passages().where(KnowledgePassage.id.in_(groups['knowledge'])).execution_options(populate_existing=lock)):
+            item=public_evidence(passage)
+            if not INJECTION.search(item.text):found[(item.id,'knowledge')]=item
+    return [found.get(ref) for ref in references]
