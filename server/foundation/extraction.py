@@ -38,6 +38,12 @@ def explicit_report_kind(text):
         if re.search(r'(?im)^\s*(?:'+titles+r')\s*$',text): return kind
     return None
 
+def administrative_label(label):
+    return re.sub(r'[^a-z0-9]','',label.casefold()) in {
+        'patientidentifier','patientname','patientid','name','age','sex','gender',
+        'dateofbirth','reportdate','address','uhid','sampleid',
+    }
+
 RangeFlag = Literal["below", "above", "within", "unavailable", "indeterminate"]
 
 

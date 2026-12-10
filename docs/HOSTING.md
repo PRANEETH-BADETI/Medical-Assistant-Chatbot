@@ -33,16 +33,22 @@ Create the ignored root `.env` using a secret manager or secure transfer, then `
 | `AI_AGENT_ENABLED`, `AI_SYNTHETIC_STAGING` | `1` for this synthetic demo |
 | `GEMINI_API_KEY` | Google AI Studio key, server-side only |
 | `GEMINI_DOCUMENT_MODEL`, `GEMINI_CHAT_MODEL` | Explicit IDs selected after access, cost and quality checks |
+| `GEMINI_PLANNER_MODEL`, `GEMINI_SUMMARY_MODEL` | Optional independent planning/greeting/citation-repair and health-summary models |
 | `AI_TEST_BUDGET_USD`, `AI_TEST_BUDGET_ID` | Preserve approved values and durable ledger; do not reset to resume tests |
+| `AI_TEST_MAX_CALLS` | Defaults to 96; extending this needs authorization and does not reset dollar reservations |
 | `SEMANTIC_MODEL` | `all-minilm:22m` |
 | `SEMANTIC_MODEL_REVISION` | `1b226e2802dbb772b5fc32a58f103ca1804ef7501331012de126ab22f67475ef` |
 | `POSTGRES_PASSWORD`, `POSTGRES_ADMIN_PASSWORD` | Base Compose requires legacy values for interpolation; these do not configure Supabase. Preserve existing private values or generate unused local values for a fresh deployment. |
 
 The hosted override sets `RAG_MODEL_URL=http://embeddings:11434`; it never uses the laptop endpoint. It removes API port publication and the Mailpit dependency. Use all three Compose files below, not bare `docker compose up`.
 
-**Gemini blocker:** the current shared staging ledger has reached 96 calls. Its reviewed pricing supports only `gemini-3.1-flash-lite`. Changing model IDs or adding a key will not bypass the ceiling. A newly authorized budget/rate policy and bounded synthetic run are required before Gemini generation can resume. No budget guard was removed here.
+**Spending control:** after the original 96-call pause, the owner authorized using only the remainder of the original $1 allowance. The private configuration extends the call ceiling to 128 while preserving the same ledger identity, $1 dollar ceiling and prior reservations. New reviewed rates cover the configured models; the ledger is now close to its limit. Hosting needs an explicitly approved operating budget. Do not rename the ledger or clear reservations to bypass the limit.
 
-Suggested comparison: a multimodal Flash-family model for one-time report analysis, Flash-Lite for ordinary chat, and Flash on difficult multi-report/date questions. These are candidates, not established winners. Consult the [current catalog](https://aistudio.google.com/docs/models) and [prices](https://aistudio.google.com/docs/pricing). Separate chat/document settings already exist; chat planning and answering still share the chat model, and automatic summaries share the document model. There is no independent specialist model for every stage yet.
+The existing database dollar ceiling is durable: changing only `AI_TEST_BUDGET_USD` does not raise that existing ceiling. Any future increase needs an explicitly authorized, reviewed update to the existing policy/ledger. The current test allowance is not an ongoing production budget. Budget exhaustion has a distinct chat message so it is not mistaken for a broken model connection.
+
+Current synthetic configuration: `gemini-3.5-flash-lite` for planning, greetings, one bounded citation-only repair and document extraction; `gemini-3.6-flash` for patient answers and saved summaries. Set the four stage variables explicitly. Blank planner/summary settings retain compatibility with the earlier shared-provider configuration. These are task-specific uses of general models, not medically validated specialist models. Consult the [current catalog](https://aistudio.google.com/docs/models) and [prices](https://aistudio.google.com/docs/pricing). Metadata access and a small synthetic check do not prove broad clinical quality.
+
+The reservation policy includes maximum output/thinking tokens and a 10% cushion. Flash reservations use its higher announced January 2027 rates even during the December discount. Planning/citation repair use minimal thinking; patient/report tasks use low thinking, with bounded output. No paid search tools or automatic paid fallback were added. A hosted validation failure can attempt one citation-only repair using the lightweight model; answer text stays fixed and all source/unit/number checks run again.
 
 Retain the existing 384-dimensional MiniLM index initially. Gemini embeddings require deliberate dimension/index migration and re-indexing, not just a changed environment variable.
 

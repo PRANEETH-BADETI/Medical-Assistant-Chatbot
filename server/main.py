@@ -62,6 +62,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     )
     if settings.ai_provider == "groq" and settings.ai_synthetic_staging and settings.groq_api_key:
         app.state.explainer = Groq(settings.groq_api_key, settings.groq_chat_model)
+    app.state.summary_provider = None
+    if settings.ai_provider == 'gemini' and app.state.explainer:
+        if settings.gemini_planner_model:
+            app.state.explainer.planner = Gemini(settings.gemini_api_key, settings.gemini_planner_model)
+        if settings.gemini_summary_model:
+            app.state.summary_provider = Gemini(settings.gemini_api_key, settings.gemini_summary_model)
     if settings.ai_provider == "ollama":
         app.state.explainer = Ollama(settings.rag_model_url, settings.ollama_chat_model,
                                      settings.ollama_model_revision)
@@ -116,6 +122,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 "storage":__import__('os').getenv('STORAGE_BACKEND','local'),
                 "agent":"langgraph" if settings.agent_enabled else "legacy",
                 "provider":settings.ai_provider,"model":getattr(app.state.explainer,'model',None),
+                "planner_model":getattr(getattr(app.state.explainer,'planner',app.state.explainer),'model',None),
+                "summary_model":getattr(app.state.summary_provider,'model',None),
                 "semantic_model":getattr(app.state.embedder,'model_id',None)}
 
     app.include_router(auth.router)

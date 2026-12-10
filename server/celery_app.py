@@ -113,4 +113,7 @@ def insight(identifier: str):
     from .foundation.intelligence import refresh_insight
     sessions, _ = worker_resources()
     _, analyzer = worker_intelligence()
-    refresh_insight(sessions,UUID(identifier), analyzer.provider if analyzer else None)
+    provider = analyzer.provider if analyzer else None
+    if provider and os.getenv('AI_PROVIDER') == 'gemini' and os.getenv('GEMINI_SUMMARY_MODEL'):
+        provider = Gemini(os.environ['GEMINI_API_KEY'],os.environ['GEMINI_SUMMARY_MODEL'])
+    refresh_insight(sessions,UUID(identifier), provider)

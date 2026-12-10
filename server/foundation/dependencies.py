@@ -1,6 +1,7 @@
 from typing import Annotated
 from uuid import UUID
 import hashlib
+from urllib.parse import urlsplit
 
 from fastapi import Depends, HTTPException, Request
 from fastapi.security import OAuth2PasswordBearer
@@ -21,7 +22,13 @@ SESSION_COOKIE = 'vitaai_session'
 
 
 def check_browser_origin(request: Request):
-    if request.method not in ('GET', 'HEAD', 'OPTIONS') and request.headers.get('origin') != request.app.state.settings.allowed_origin:
+    allowed = {request.app.state.settings.allowed_origin}
+    configured = urlsplit(request.app.state.settings.allowed_origin)
+    # Both documented loopback URLs work in development, with the same port only.
+    if configured.scheme == 'http' and configured.hostname in ('localhost','127.0.0.1'):
+        alternate = '127.0.0.1' if configured.hostname == 'localhost' else 'localhost'
+        allowed.add('http://' + alternate + (f':{configured.port}' if configured.port else ''))
+    if request.method not in ('GET', 'HEAD', 'OPTIONS') and request.headers.get('origin') not in allowed:
         raise HTTPException(403, 'Untrusted browser origin')
 
 

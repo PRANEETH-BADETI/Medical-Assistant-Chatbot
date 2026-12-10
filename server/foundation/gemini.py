@@ -51,11 +51,13 @@ class Gemini:
             "contents": [{"parts": parts}],
             "generationConfig": {
                 "temperature": 0.2,
-                "maxOutputTokens": 4096,
+                "maxOutputTokens": 768 if shape.__name__ == 'Decision' else 512 if shape.__name__ == 'CitationLinks' else 256 if shape.__name__ == 'SocialReply' else 2048 if shape.__name__ in ('AgentAnswer','Insight') else 4096,
                 "responseMimeType": "application/json",
                 "responseJsonSchema": schema,
             },
         }
+        if self.model in ('gemini-3.1-flash-lite','gemini-3.5-flash-lite','gemini-3.6-flash'):
+            payload['generationConfig']['thinkingConfig'] = {'thinkingLevel': 'MINIMAL' if shape.__name__ in ('Decision','SocialReply','CitationLinks') else 'LOW'}
         if os.getenv('AI_TEST_BUDGET_USD'):
             # countTokens is a non-generative request; reserve its exact input plus maximum output.
             count_request=Request(self.url.replace(':generateContent', ':countTokens'),

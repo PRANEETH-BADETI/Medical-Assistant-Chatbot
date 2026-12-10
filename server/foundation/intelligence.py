@@ -18,6 +18,7 @@ from .records import owned_documents
 from .normalization import report_day
 from .trends import series
 from .answering import ModelUnavailable, SelectionError
+from .extraction import administrative_label
 
 router = APIRouter(tags=['health intelligence'])
 
@@ -25,19 +26,25 @@ def history(db, account_id):
     docs = db.scalars(owned_documents(account_id).where(Document.status.in_(('ready','needs_review')))
                       .order_by(Document.report_date.desc().nulls_last(), Document.uploaded_at.desc()).limit(200)).all()
     events, records = [], []
+    readings = db.execute(select(LabResult,DocumentPage.document_id).join(DocumentPage)
+        .where(DocumentPage.document_id.in_([d.id for d in docs]))).all() if docs else []
+    results = {}
+    for reading,document_id in readings:
+        value=reading.correction or reading.extracted
+        results.setdefault(document_id,[]).append({k:value.get(k) for k in ('name','value','unit','reference','range_flag')})
     for doc in docs:
         analysis = doc.analysis or {}
         record = {'id': str(doc.id), 'filename': doc.filename, 'date': report_day(doc.report_date),
                   'uploaded_at': doc.uploaded_at, 'kind': doc.kind, 'summary': analysis.get('summary'),
-                  'status': analysis.get('status')}
+                  'status': analysis.get('status'),
+                  'recorded_results':results.get(doc.id,[]),
+                  'recorded_findings':[{k:f.get(k) for k in ('label','value','page','uncertain')} for f in analysis.get('findings',[]) if isinstance(f,dict) and not administrative_label(str(f.get('label','')))]}
         records.append(record)
         for event in analysis.get('events', []):
-            if not isinstance(event,dict): continue
+            if not isinstance(event,dict) or administrative_label(str(event.get('label',''))): continue
             events.append({**event, 'date': report_day(event.get('date')) or record['date'],
                            'document_id': str(doc.id), 'filename': doc.filename})
-    readings = db.execute(select(LabResult.id,LabResult.version).join(DocumentPage).join(Document)
-        .where(Document.id.in_([d.id for d in docs]))).all() if docs else []
-    signature = {'records': records, 'events': events, 'versions': [(str(i),v) for i,v in sorted(readings,key=lambda x:str(x[0]))]}
+    signature = {'records': records, 'events': events, 'versions': sorted((str(r.id),r.version) for r,_ in readings)}
     digest = hashlib.sha256(json.dumps(signature,sort_keys=True,default=str).encode()).hexdigest()
     return {'records': records, 'events': events, 'digest': digest}
 
@@ -76,10 +83,12 @@ class Insight(BaseModel):
 def synthesize(provider, snapshot, trends, purpose):
     if provider is None: raise ModelUnavailable('No generator enabled')
     records = [{**r, 'source': i} for i,r in enumerate(snapshot['records'][:60],1)]
-    prompt_records=records;prompt_events=snapshot['events'][:60];prompt_trends=trends
+    # Prior AI prose is a derived explanation, not primary report evidence.
+    prompt_records=[{k:v for k,v in r.items() if k!='summary'} for r in records]
+    prompt_events=snapshot['events'][:60];prompt_trends=trends
     if getattr(provider,'local',False):
         source_ids={r['id']:r['source'] for r in records}
-        prompt_records=[{k:(r[k][:160] if k=='summary' and r[k] else r[k]) for k in ('filename','date','summary','source')} for r in records]
+        prompt_records=[{k:r.get(k) for k in ('filename','date','recorded_results','recorded_findings','source')} for r in records]
         prompt_events=[{k:e.get(k) for k in ('date','category','label','value')} | {'source':source_ids[e['document_id']]} for e in prompt_events[:20] if e.get('document_id') in source_ids]
         ordered=sorted(trends['series'],key=lambda s:(s['points'][-1].get('flag') in ('above','below'),s['points'][-1]['date']),reverse=True)
         prompt_trends={'series':[{k:s[k] for k in ('name','unit','direction','change','recent_change') if k in s} | {'points':[{k:p.get(k) for k in ('date','canonical_value')} | {'source':source_ids[p['document_id']]} for p in (s['points'][:1]+s['points'][-3:] if len(s['points'])>4 else s['points']) if p['document_id'] in source_ids]} for s in ordered[:8]]}
@@ -106,8 +115,8 @@ def synthesize(provider, snapshot, trends, purpose):
     support=[]
     for index in set(result.sources):
         record=records[index-1]
-        content={'record':record,'events':[e for e in snapshot['events'] if e.get('document_id')==record['id']],
-                 'measurements':[p for s in trends['series'] for p in s['points'] if p['document_id']==record['id']]}
+        content={'record':{k:v for k,v in record.items() if k!='summary'},'events':[e for e in snapshot['events'] if e.get('document_id')==record['id']],
+                 'measurements':[{**p,'name':s['name'],'unit':s['unit']} for s in trends['series'] for p in s['points'] if p['document_id']==record['id']]}
         support.append(SimpleNamespace(document_id=record['id'],lab=None,text=json.dumps(content,default=str)))
     allowed=source_number_keys(support)
     derived=derived_numbers([{'data':trends}],support)
@@ -236,7 +245,7 @@ def create_brief(payload:BriefRequest, request:Request, db:Database, account:Cur
         PatientArtifact.kind=='insight',PatientArtifact.status=='ready',PatientArtifact.source_digest==snapshot['digest'])
         .order_by(PatientArtifact.created_at.desc()).limit(1))
     try:
-        result=dict(cached.payload) if cached and cached.payload.get('summary') else synthesize(request.app.state.explainer,snapshot,series(db,account.id),'doctor visit brief')
+        result=dict(cached.payload) if cached and cached.payload.get('summary') else synthesize(request.app.state.summary_provider or request.app.state.explainer,snapshot,series(db,account.id),'doctor visit brief')
     except (ModelUnavailable,SelectionError) as error:
         import logging
         logging.getLogger(__name__).warning('Brief generation failed: %s',str(error))

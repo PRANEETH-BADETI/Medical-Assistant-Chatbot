@@ -11,7 +11,7 @@ from types import SimpleNamespace
 from pydantic import BaseModel, ConfigDict, Field
 
 from .answering import SOURCE_DIRECTIVES, SelectionError, ModelUnavailable
-from .extraction import Extraction, ExtractionError, lab_values, run_tool, explicit_lab_title, explicit_report_kind
+from .extraction import Extraction, ExtractionError, lab_values, run_tool, explicit_lab_title, explicit_report_kind, administrative_label
 from .generation import NUMBER, UNSAFE_FORMAT
 from .retrieval import INJECTION
 
@@ -158,7 +158,7 @@ def merge_analysis(base: Extraction, result: DocumentAnalysis, pages, visual: bo
         if not visual and not all(normalized(value) in normalized(page.text) for value in fields if value):
             uncertain_fields = True
             continue
-        if normalized(item.label) in {'patient name','patient id','report date','date of birth','age','sex','gender','name'}:
+        if administrative_label(item.label):
             continue
         if isinstance(item,Lab) and not item.unit and not item.reference and lab_values(item.label,item.value,None,None)['value_type']=='text':
             from .extraction import TEXT_VALUES
@@ -178,6 +178,7 @@ def merge_analysis(base: Extraction, result: DocumentAnalysis, pages, visual: bo
                 data["findings"].append({**item.model_dump(), "uncertain": unsure})
 
     for event in result.events:
+        if administrative_label(event.label): continue
         page = pages.get(event.page)
         if page and safe_transcription(event.quote) and safe_transcription(event.value):
             if visual or normalized(event.quote) in normalized(page.text):

@@ -98,11 +98,16 @@ export function Timeline() {
 
 export function HealthInsights({ data }) {
   const payload=data.insight?.status==='ready'?data.insight.payload:null
-  const conditions=[...new Map(data.events.filter(e=>e.category==='condition').map(e=>[(e.label + e.value).toLowerCase(),e])).values()]
+  const conditions=[];const seenConditions=new Set()
+  for (const event of data.events.filter(e=>e.category==='condition')) {
+    const key=(event.label+' '+event.value).toLowerCase().replace(/\s+/g,' ').trim()
+    if (!seenConditions.has(key)) {seenConditions.add(key);conditions.push(event)}
+  }
   const {api}=useSession();const [error,setError]=useState(null)
   async function update(id,status){try{await api('/followups/'+id,{method:'PATCH',body:{status}});window.dispatchEvent(new Event('vitaai-health-refresh'))}catch(e){setError(e)}}
   return <div className="health-insights">
     <section className="panel section history-context"><p className="eyebrow">YOUR HEALTH CONTEXT</p><h2>Recorded history</h2>
+      <p>Mentions in your reports, with their dates. Some may describe past history.</p>
       {conditions.length?<ul>{conditions.map((e,i)=><li key={i}>{e.label}: {e.value} <EvidenceLink source={e}/></li>)}</ul>:<p>No conditions have been explicitly recorded in the analyzed reports yet.</p>}
     </section>
     <section className="panel section insight-feature"><p className="eyebrow"><span className="insight-dot"/> FROM YOUR RECORDS</p><h2>What your recent reports tell us</h2><small>AI-assisted update{data.records.find(r=>r.date)?.date ? ` | Reports through ${data.records.find(r=>r.date).date}` : ''}</small>

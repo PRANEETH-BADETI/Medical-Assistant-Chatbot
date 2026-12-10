@@ -23,6 +23,8 @@ class Settings:
     ollama_model_revision: str = ""
     gemini_api_key: str = ""
     gemini_chat_model: str = ""
+    gemini_planner_model: str = ""
+    gemini_summary_model: str = ""
     gemini_synthetic_staging: bool = False
     ai_synthetic_staging: bool = False
     groq_api_key: str = ""
@@ -58,6 +60,8 @@ class Settings:
             ollama_model_revision=os.getenv("OLLAMA_MODEL_REVISION", ""),
             gemini_api_key=os.getenv("GEMINI_API_KEY", ""),
             gemini_chat_model=os.getenv("GEMINI_CHAT_MODEL", ""),
+            gemini_planner_model=os.getenv("GEMINI_PLANNER_MODEL", ""),
+            gemini_summary_model=os.getenv("GEMINI_SUMMARY_MODEL", ""),
             gemini_synthetic_staging=os.getenv("GEMINI_SYNTHETIC_STAGING") == "1",
             ai_synthetic_staging=os.getenv("AI_SYNTHETIC_STAGING") == "1",
             groq_api_key=os.getenv("GROQ_API_KEY", ""),

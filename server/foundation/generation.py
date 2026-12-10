@@ -84,6 +84,7 @@ def greet(provider, question):
     if provider is None:
         from .answering import ModelUnavailable
         raise ModelUnavailable("No generator enabled")
+    provider = getattr(provider,'planner',provider)
     result = provider.generate(
         "Respond warmly and briefly to this greeting as VitaAI. Offer help understanding uploaded reports or medical terms. Do not make medical claims or invent patient details.",
         [{"text": question}], SocialReply,

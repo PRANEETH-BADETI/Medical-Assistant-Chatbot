@@ -1,7 +1,12 @@
-param([ValidateSet('local','gemini')][string]$AI = 'local')
+param([ValidateSet('','local','gemini')][string]$AI = '')
 $ErrorActionPreference = 'Stop'
 $projectRoot = Split-Path -Parent $PSScriptRoot
 Set-Location -LiteralPath $projectRoot
+if (-not $AI) {
+    $providerLine = Get-Content -LiteralPath (Join-Path $projectRoot '.env') | Where-Object { $_ -match '^AI_PROVIDER=' } | Select-Object -Last 1
+    $configuredProvider = if ($providerLine) { ($providerLine -split '=',2)[1].Trim().Trim('"').Trim("'") } else { '' }
+    $AI = if ($configuredProvider -eq 'gemini') { 'gemini' } else { 'local' }
+}
 $env:VITAAI_API_PORT = '8013'
 $env:VITAAI_MAIL_PORT = '8038'
 $env:CLIENT_ORIGIN = 'http://localhost:5173'
@@ -16,6 +21,8 @@ if ($AI -eq 'local') {
     $env:VITAAI_WORKER_CONCURRENCY = '1'
     $env:RAG_MODEL_URL = 'http://host.docker.internal:11435'
 } else {
+    & (Join-Path $PSScriptRoot 'start-local-ai.ps1') -EmbeddingsOnly
+    $env:RAG_MODEL_URL = 'http://host.docker.internal:11435'
     $env:AI_PROVIDER = 'gemini'
     $env:VITAAI_WORKER_CONCURRENCY = '2'
     Write-Host 'Gemini profile selected. Existing paid-budget limits remain in effect.'

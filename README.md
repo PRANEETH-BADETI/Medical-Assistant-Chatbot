@@ -13,11 +13,11 @@ With the private root `.env` already configured, Docker Desktop running, Node.js
 .\scripts\run.ps1
 ```
 
-Open http://localhost:5173. This script defaults to local Ollama generation and selects the Supabase-backed API on port 8013 explicitly. It starts the local model service when needed; it never falls back to a paid API. The model must be downloaded once. Do not mix it with older previews on other API ports. It builds the backend and frontend, starts background document processing, and reuses a compatible existing preview. Keep the terminal open when it starts the frontend. Refreshing the browser requires signing in again.
+Open http://localhost:5173 or http://127.0.0.1:5173. The script honors `AI_PROVIDER` in the private `.env` and selects the Supabase-backed API on port 8013. Gemini mode starts only the local embedding service; local mode also warms the local generation model. Use `-AI local` or `-AI gemini` to select a profile explicitly. There is no automatic paid fallback. Do not mix this with older previews on other API ports. It builds the backend and frontend, starts document jobs and reuses a compatible preview. Keep the terminal open when it starts the frontend. Browser sessions survive refresh; sign out to revoke the session.
 
 The six patient sections are Overview, My Records, Biomarkers, Timeline, AI Assistant and Visit Preparation. PDF, PNG, JPEG and UTF-8 TXT records support AI analysis, exact source values, optional corrections, dated compatible trends and source-linked chat. Visit briefs reuse current analysis and export a reviewable PDF. Raw scan images are not a validated diagnostic input.
 
-See [the current architecture](docs/ARCHITECTURE.md) and [validation limitations](docs/VALIDATION.md). The Gemini synthetic test budget is deliberately fail-closed. Its ceiling does not disable Ollama, which runs on your machine without API token charges. Use `.\scripts\run.ps1 -AI gemini` only when you intend to select cloud generation; existing cloud-budget limits still apply. Cached records, trends and briefs can be used with either provider. Public hosting and clinical readiness have not been established.
+See [the current architecture](docs/ARCHITECTURE.md), [validation limitations](docs/VALIDATION.md) and [hosting guide](docs/HOSTING.md). Gemini planning/greetings/citation repair, document analysis, answering and summaries have separate stage settings. The synthetic spending guard remains fail-closed and does not disable local Ollama. Cached records and trends remain available with either provider. Public hosting and clinical readiness have not been established.
 
 ## Isolated local backend (alternative setup)
 

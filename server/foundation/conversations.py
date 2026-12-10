@@ -14,6 +14,7 @@ from .answering import (
 from .assistant_models import AnswerCitation, Conversation, ConversationMessage
 from .dependencies import CurrentAccount, Database
 from . import generation, routing
+from .answering import AIBudgetExceeded
 from .records import owned_documents
 from .models import Document
 from .retrieval import REPORT_OVERVIEW, Evidence, find_lab_values, resolve_evidence, resolve_evidence_batch, retrieve_general, retrieve_private
@@ -440,6 +441,8 @@ def agent_exchange(conversation, conversation_id, payload, request, db, account)
                 result,evidence=run(request.app.state.explainer,request.app.state.embedder,db,
                     account_id,conversation_id,payload.question,payload.document_id,payload.scope=='general')
             kind='generated' if evidence else 'social'
+        except AIBudgetExceeded:
+            kind='ai_budget_exhausted'
         except ModelUnavailable:
             kind='local_ai_unavailable' if request.app.state.settings.ai_provider=='ollama' else 'ai_unavailable'
         except SelectionError as error:

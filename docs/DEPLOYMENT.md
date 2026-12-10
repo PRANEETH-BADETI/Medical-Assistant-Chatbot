@@ -6,7 +6,7 @@ Use a fresh Compose project and generated accounts and reports. The API, develop
 
 ## Local AI for development
 
-`.\scripts\run.ps1` defaults to local Ollama, starts its loopback service on port11435, and runs the same authenticated API, document jobs, retrieval tools and React screens. A compatible Ollama runtime and local model are required once. This checkout prefers the verified portable0.40.21 runtime under ignored docs/private; the system installation is preserved. The script does not download large model files implicitly.
+`.\scripts\run.ps1` honors the configured provider; `-AI local` explicitly selects local Ollama generation. Gemini mode initializes only the local MiniLM embedding service on port11435. Both profiles use the same authenticated API, jobs, retrieval and React screens. A compatible Ollama runtime and the selected local weights are required once. This checkout prefers the verified portable0.40.21 runtime under ignored docs/private; the system installation is preserved. The script does not download model files implicitly.
 
 Configure private `.env` values `AI_PROVIDER=ollama`, `OLLAMA_CHAT_MODEL=gemma3:4b`, `OLLAMA_DOCUMENT_MODEL=gemma3:4b`, `OLLAMA_MODEL_REVISION=<installed digest>` and `RAG_MODEL_URL=http://host.docker.internal:11435`. MiniLM embedding settings remain unchanged. Both generation models currently share the revision pin and should name the same model. Local vision renders supported PDF pages into images before inference. Cloud-backed database/storage still require network access; local inference does not make the entire application offline.
 

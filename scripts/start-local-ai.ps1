@@ -1,3 +1,4 @@
+param([switch]$EmbeddingsOnly)
 $ErrorActionPreference = 'Stop'
 $projectRoot = Split-Path -Parent $PSScriptRoot
 $localUrl = 'http://127.0.0.1:11435'
@@ -21,14 +22,22 @@ if (-not $tags) {
     }
 }
 if (-not $tags) { throw 'Local AI could not start on port 11435. Check docs/private/ollama-start-error.log.' }
-$model = 'gemma3:4b'
-$modelLine = Get-Content -LiteralPath (Join-Path $projectRoot '.env') | Where-Object { $_ -match '^OLLAMA_CHAT_MODEL=' } | Select-Object -Last 1
+$model = if ($EmbeddingsOnly) { 'all-minilm:22m' } else { 'gemma3:4b' }
+$modelSetting = if ($EmbeddingsOnly) { '^SEMANTIC_MODEL=' } else { '^OLLAMA_CHAT_MODEL=' }
+$modelLine = Get-Content -LiteralPath (Join-Path $projectRoot '.env') | Where-Object { $_ -match $modelSetting } | Select-Object -Last 1
 if ($modelLine) { $model = ($modelLine -split '=',2)[1].Trim().Trim('"').Trim("'") }
 if (-not ($tags.models | Where-Object name -EQ $model)) {
     throw "Local model $model is not installed. Set OLLAMA_HOST=127.0.0.1:11435 in your terminal and run ollama pull $model once. No cloud fallback will run."
 }
 $installedModel = $tags.models | Where-Object name -EQ $model | Select-Object -First 1
 if ($installedModel.remote_host -or $installedModel.remote_model -or $model -match 'cloud') { throw 'Choose local model weights. Cloud models are disabled in the local profile.' }
+if ($EmbeddingsOnly) {
+    $embedBody = @{model=$model;input=@('VitaAI startup')} | ConvertTo-Json -Depth 3
+    $embedded = Invoke-RestMethod "$localUrl/api/embed" -Method Post -ContentType 'application/json' -Body $embedBody -TimeoutSec 60
+    if ($embedded.embeddings[0].Count -ne 384) { throw 'The existing index requires 384-dimensional embeddings.' }
+    Write-Host "Local embeddings ready: $model. Generation remains on the selected cloud provider."
+    return
+}
 Write-Host 'Warming local AI. The first CPU load can take a few minutes...'
 $warmBody = @{model=$model;stream=$false;keep_alive='30m';options=@{num_ctx=8192}} | ConvertTo-Json -Depth 3
 $warm = Invoke-RestMethod "$localUrl/api/generate" -Method Post -ContentType 'application/json' -Body $warmBody -TimeoutSec 240
