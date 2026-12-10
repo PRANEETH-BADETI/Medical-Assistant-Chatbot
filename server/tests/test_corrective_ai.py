@@ -29,7 +29,9 @@ def isolate_answer_validation_from_routing(monkeypatch):
     monkeypatch.setattr("server.foundation.routing.plan", unavailable)
 
 
-def test_gemini_schema_simplification_keeps_local_validation():
+def test_gemini_schema_simplification_keeps_local_validation(monkeypatch):
+    monkeypatch.setenv('AI_TEST_BUDGET_USD','1')
+    monkeypatch.setattr('server.foundation.ai_budget.reserve',lambda *args:None)
     schema = provider_schema(DocumentAnalysis.model_json_schema())
     assert schema['required'] == DocumentAnalysis.model_json_schema()['required']
     assert 'maxItems' not in json.dumps(schema)
@@ -38,6 +40,7 @@ def test_gemini_schema_simplification_keeps_local_validation():
 
     class MockTransport:
         def open(self, request, timeout):
+            if request.full_url.endswith(':countTokens'): return BytesIO(b'{"totalTokens":10}')
             assert json.loads(request.data)['generationConfig']['responseJsonSchema'] == provider_schema(Explanation.model_json_schema())
             invalid = {'paragraphs': [{'text': 'x' * 801, 'sources': [1]}]}
             return BytesIO(json.dumps({'candidates': [{'finishReason': 'STOP', 'content': {

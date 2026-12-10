@@ -1,6 +1,6 @@
 # VitaAI health intelligence
 
-React calls the same-origin FastAPI API. Account ownership is enforced in queries, file access and citation resolution. PostgreSQL/pgvector and private originals use Supabase; Redis carries Celery work. Uploads never enter the global reference corpus.
+React calls the same-origin FastAPI API. Account ownership and the explicitly selected patient profile are enforced in queries, file access and citation resolution. Each account may hold up to ten isolated profiles. PostgreSQL/pgvector and private originals use Supabase; Redis carries Celery work. Uploads never enter the global reference corpus.
 
 ## Document analysis
 
@@ -16,7 +16,7 @@ This uses schema-validated model-selected tool requests, not the provider's nati
 
 ## Knowledge and model stages
 
-Document analysis, chat and embeddings are separately configurable. The tested economical generator is Gemini 3.1 Flash-Lite; local pinned MiniLM supplies embeddings. The current public reference corpus contains 3,308 indexed passages across 1,024 source URLs, chiefly NLM MedlinePlus summaries. It was ingested separately from patient records. There is no live PubMed, WHO or CDC browsing tool in the application. When retrieved references are insufficient, model general education is labeled as lacking verified references; fabricated citations are not supplied.
+Document analysis, chat and embeddings are separately configurable. Gemini 3.5 Flash-Lite handles planning/document transcription and Gemini 3.6 Flash handles answers/summaries. Google gemini-embedding-001 supplies normalized 768-dimensional retrieval vectors, with distinct query/document task types. The pinned local MiniLM adapter remains optional. The current public reference corpus contains 3,308 indexed passages across 1,024 source URLs, chiefly NLM MedlinePlus summaries. It was ingested separately from patient records. There is no live PubMed, WHO or CDC browsing tool in the application. When retrieved references are insufficient, model general education is labeled as lacking verified references; fabricated citations are not supplied.
 
 ## Derived patient content
 
@@ -24,9 +24,9 @@ Versioned patient artifacts persist automatic health updates, patient-confirmed 
 
 ## Cost and deployment boundaries
 
-A shared database ledger reserves a conservative maximum dollar cost before paid generation, with exact input token counting and a fixed maximum output size. Reservations are not actual billed usage and are never automatically refunded or reset. A separate call ceiling protects synthetic testing. Failed quota checks do not trigger endless retries.
+A shared database ledger reserves a conservative maximum dollar cost before paid generation and Google embeddings. Missing budget configuration denies paid calls. Generation uses exact input counting and fixed maximum output; embedding counting includes per-item padding. Reservations are not actual billed usage and are never automatically refunded or reset. A separate call ceiling protects synthetic testing. Failed quota checks do not trigger endless retries.
 
-The system remains a synthetic educational demonstration. Raw scan diagnosis, prescribing, clinical validation, public hosting, operational capacity and disaster recovery are outside the verified result. See VALIDATION.md for observed failures and test limits, and THIRD_PARTY_NOTICES.md for adapted code attribution.
+The system remains an educational demonstration using synthetic data and an explicitly authorized deidentified MIMIC-IV demo extract. Raw scan diagnosis, prescribing, clinical validation, public hosting, operational capacity and disaster recovery are outside the verified result. See VALIDATION.md for observed failures and test limits, and THIRD_PARTY_NOTICES.md for adapted code attribution.
 
 
 ## Development provider and interface
@@ -50,3 +50,12 @@ The hosted Compose override keeps API, Redis and embeddings private. A multi-sta
 Gemini stages can use different model IDs: `GEMINI_PLANNER_MODEL` handles tool planning, greetings and a bounded citation-only repair; `GEMINI_CHAT_MODEL` produces patient answers; `GEMINI_DOCUMENT_MODEL` extracts report facts; `GEMINI_SUMMARY_MODEL` generates saved updates/uncached briefs. Citation repair cannot rewrite an answer and must pass the original validation afterward. Comparisons can link up to eight supplied sources per hosted paragraph. Scientific count expressions are checked as whole value/unit pairs, so the exponent in `10^3/uL` is not mistaken for an independent count. Unknown exponent conversions still fail.
 
 Summary prompts no longer treat earlier AI summaries as primary evidence. They use recorded results (including qualitative positives/negatives), extracted findings, dated events and normalized measurements with units. This avoids recycling unsupported prose, but extraction semantics still need evaluation. Administrative labels are removed from saved clinical-event read models, and dashboard history keeps the newest exact duplicate mention. HTTP loopback aliases are accepted only at the configured development port; production origin matching remains exact.
+
+
+## Patient profile boundary
+
+The browser sends `X-Profile-ID` on authenticated API requests and retains only the selected identifier in tab session storage. The server verifies account ownership and an active profile before setting request-local SQLAlchemy session scope. Shared ORM criteria filter documents, patient profiles, conversations and artifacts, including aggregate subqueries. Writes assign the selected profile; background insight work carries its original profile explicitly. A model cannot choose another profile. Missing headers select the oldest active profile for compatible API scripts.
+
+Migration 0010 backfills existing chats/artifacts to the original profile; migration 0011 permits model-tagged vector dimensions during reindexing, and 0012 retains import provenance independently of profile names. Deleting a profile removes its conversations/artifacts, marks originals for the existing purge worker and denies future access. The final active profile cannot be removed. Profile switching remounts patient screens and leaves authentication unchanged. There is no automatic identity matching from report names: users must choose the intended profile before upload.
+
+Reindexing is explicit and resumable. Public references are indexed separately; the private CLI requires a profile identifier. Retrieval compares only vectors carrying the selected model tag, uses a dimension-safe SQL CASE during transition, and reranks the fused shortlist using stored cosine similarity plus bounded lexical/title coverage. It performs no second embedding call for reranking.

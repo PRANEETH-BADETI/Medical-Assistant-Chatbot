@@ -1,7 +1,7 @@
 import { useEffect } from 'react'
 import { createRoot } from 'react-dom/client'
 import { Activity, ArrowRight, FileText, House, MessageCircle, Settings as SettingsIcon, ShieldCheck, Upload, ChartNoAxesCombined, History, NotebookPen } from 'lucide-react'
-import { BrowserRouter, Link, Navigate, NavLink, Outlet, Route, Routes, useLocation } from 'react-router-dom'
+import { BrowserRouter, Link, Navigate, NavLink, Outlet, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
 import { AccountAccess, Settings } from './Account'
 import { Assistant } from './Assistant'
 import { Records, ReportRoute } from './Records'
@@ -18,8 +18,10 @@ const navigation = [
 ]
 
 function Shell() {
-  const { account } = useSession()
+  const { account, profiles, profileId, setProfileId } = useSession()
   const location = useLocation()
+  const navigate = useNavigate()
+  const activeProfile = profiles.find(profile => profile.id === profileId)
   const runtime = useResource(account ? '/runtime' : null)
   const section = navigation.find(([path]) => path === '/' ? location.pathname === '/' : location.pathname.startsWith(path))?.[1] || 'Account'
   if (!account) return <Navigate to="/signin" state={{ from: location.pathname + location.search }} replace />
@@ -30,9 +32,9 @@ function Shell() {
       <p className="nav-caption">PERSONAL WORKSPACE</p><nav aria-label="Main navigation">{navigation.map(([path, label, Icon]) =>
         <NavLink end={path === '/'} key={path} to={path}><Icon size={19} aria-hidden="true" />{label}</NavLink>)}</nav>
       <Link className="account-link" to="/settings"><SettingsIcon size={17}/> Account & privacy</Link>
-      <span className="demo-label"><ShieldCheck size={17} /> Synthetic data only</span>
+      <span className="demo-label"><ShieldCheck size={17} /> Educational demo</span>
     </aside>
-    <div className="workspace"><header className="workspace-bar"><span>My health <span aria-hidden="true">/</span> <strong>{section}</strong></span><div className="workspace-tools">{runtime.data?.provider && <span className="runtime-label"><i/>{runtime.data.provider==='ollama'?'Local AI':'Cloud AI'}</span>}<Link to="/settings" className="profile-link" aria-label="Account and privacy">{(account.email||'V').slice(0,1).toUpperCase()}</Link></div></header><main id="main" tabIndex={-1} className="content"><Outlet /></main></div>
+    <div className="workspace"><header className="workspace-bar"><span>My health <span aria-hidden="true">/</span> <strong>{section}</strong></span><div className="workspace-tools"><label className="profile-switch">Profile<select aria-label="Active patient profile" value={profileId} onChange={e => { setProfileId(e.target.value); navigate('/') }}>{profiles.map(p => <option key={p.id} value={p.id}>{p.display_name}</option>)}</select></label>{runtime.data?.provider && <span className="runtime-label"><i/>{runtime.data.provider==='ollama'?'Local AI':'Cloud AI'}</span>}<Link to="/settings" className="profile-link" aria-label="Account and privacy">{(account.email||'V').slice(0,1).toUpperCase()}</Link></div></header><main id="main" tabIndex={-1} className="content">{activeProfile?.data_source === 'mimic-iv-demo/2.2' && <p className="notice">Deidentified MIMIC-IV demo · Selected records from one real patient. Dates are shifted by the source; documents are reformatted extracts. <a href="https://physionet.org/content/mimic-iv-demo/2.2/" target="_blank" rel="noreferrer">Source & license</a></p>}{profileId ? <Outlet key={profileId} /> : <Loading>Loading profile…</Loading>}</main></div>
   </div>
 }
 

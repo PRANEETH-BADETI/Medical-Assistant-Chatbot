@@ -191,3 +191,5 @@ input,select,textarea { border-radius:6px;font-size:13px;padding:10px 12px; }lab
 @media(prefers-reduced-motion:reduce) { * { scroll-behavior:auto!important;transition:none!important; } }
 
 @media(max-width:800px) { .button,.sidebar nav a { min-height:44px; } input,select,textarea { font-size:16px; } .reading-table { font-size:12px; } }
+
+.profile-switch{display:flex;align-items:center;gap:8px;font-size:12px}.profile-switch select{max-width:180px;padding:7px 10px}.profile-editor{margin-top:16px;padding-top:16px;border-top:1px solid var(--border,#dde5df)}.profile-editor label{flex:1;min-width:160px}@media(max-width:600px){.profile-switch{font-size:0}.profile-switch select{max-width:140px;font-size:13px}}

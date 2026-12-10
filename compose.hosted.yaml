@@ -11,15 +11,10 @@ services:
         condition: service_completed_successfully
       redis:
         condition: service_healthy
-      embeddings:
-        condition: service_started
   worker:
     restart: unless-stopped
     environment:
       RAG_MODEL_URL: http://embeddings:11434
-    depends_on:
-      embeddings:
-        condition: service_started
   scheduler:
     restart: unless-stopped
   redis:
@@ -28,6 +23,7 @@ services:
     volumes:
       - broker:/data
   embeddings:
+    profiles: ["local-embeddings"]
     # Official 0.40.21 Linux amd64 manifest, checked before selecting.
     image: ollama/ollama:0.40.21@sha256:0d86bde2e2f8bb0fd4798d233811601dead1f662d72164283f77e73ba1530fae
     platform: linux/amd64

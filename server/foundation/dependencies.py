@@ -6,9 +6,10 @@ from urllib.parse import urlsplit
 from fastapi import Depends, HTTPException, Request
 from fastapi.security import OAuth2PasswordBearer
 from jose import JWTError, jwt
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from .models import Account, BrowserSession
+from .models import Account, BrowserSession, PatientProfile
 
 
 def db_session(request: Request):
@@ -43,6 +44,7 @@ def current_account(request: Request, db: Database, token: BearerToken) -> Accou
         if account is None or not account.active:
             raise unauthorized
         check_browser_origin(request)
+        select_profile(request, db, account)
         return account
     try:
         claims = jwt.decode(
@@ -63,7 +65,24 @@ def current_account(request: Request, db: Database, token: BearerToken) -> Accou
     account = db.get(Account, account_id)
     if account is None or not account.active:
         raise unauthorized
+    select_profile(request, db, account)
     return account
 
 
 CurrentAccount = Annotated[Account, Depends(current_account)]
+
+
+def select_profile(request, db, account):
+    if request.url.path.startswith(('/auth/', '/profiles')):
+        return
+    requested = request.headers.get('X-Profile-ID')
+    statement = select(PatientProfile.id).where(PatientProfile.account_id == account.id,
+        PatientProfile.archived_at.is_(None))
+    if requested:
+        try: identifier = UUID(requested)
+        except ValueError: raise HTTPException(422, 'Invalid profile') from None
+        statement = statement.where(PatientProfile.id == identifier)
+    identifier = db.scalar(statement.order_by(PatientProfile.created_at, PatientProfile.id).limit(1))
+    if identifier is None:
+        raise HTTPException(404, 'Profile not found')
+    db.info['patient_id'] = identifier

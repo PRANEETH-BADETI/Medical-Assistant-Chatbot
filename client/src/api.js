@@ -5,8 +5,9 @@ export class ApiError extends Error {
   }
 }
 
-export async function request(path, { token, method = 'GET', body, signal, file } = {}) {
+export async function request(path, { token, method = 'GET', body, signal, file, profileId } = {}) {
   const headers = new Headers()
+  if (profileId) headers.set('X-Profile-ID', profileId)
   if (token) headers.set('Authorization', 'Bearer ' + token)
   if (body && !(body instanceof FormData || body instanceof URLSearchParams)) {
     headers.set('Content-Type', 'application/json')

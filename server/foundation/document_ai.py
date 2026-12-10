@@ -50,6 +50,7 @@ class Fact(BaseModel):
 
 
 class ClinicalEvent(Fact):
+    label: str = Field(min_length=1, max_length=300)
     category: Literal["condition", "symptom", "medication", "allergy", "finding", "followup"]
     date: str | None = None
     status: str | None = None
@@ -168,6 +169,13 @@ def merge_analysis(base: Extraction, result: DocumentAnalysis, pages, visual: bo
         unsure = item.uncertain
         uncertain_fields |= unsure
         if isinstance(item, Lab):
+            from .normalization import normalize
+            canonical_name = normalize({'name':item.label})['name']
+            if any(number == item.page and not uncertain
+                   and normalize(values)['name'] == canonical_name
+                   and values['value'] == item.value and values.get('unit') == item.unit
+                   for number, _, values, uncertain in rows.values()):
+                continue  # Preserve the exact native row when AI uses an equivalent test label.
             key = item.page, normalized(item.label)
             if key not in rows or rows[key][3]:
                 values = {**lab_values(item.label, item.value, item.unit, item.reference),

@@ -13,7 +13,7 @@ from sqlalchemy import event, text
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import sessionmaker
 
-from .foundation import auth, conversations, records, intelligence
+from .foundation import auth, conversations, records, intelligence, profiles
 from .foundation.answering import LocalModel
 from .foundation.database import create_database_engine
 from .foundation.gemini import Gemini
@@ -91,7 +91,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             logger.error("Unhandled API error (%s), sqlstate=%s", type(error).__name__,
                          getattr(getattr(error,'orig',None),'pgcode',None))
             response = JSONResponse({"detail": "Internal server error"}, status_code=500)
-        if request.url.path == "/overview" or request.url.path.startswith(("/auth/", "/documents", "/jobs/", "/conversations", "/health-history", "/visit-briefs", "/followups", "/episodes")):
+        if request.url.path == "/overview" or request.url.path.startswith(("/profiles", "/auth/", "/documents", "/jobs/", "/conversations", "/health-history", "/visit-briefs", "/followups", "/episodes")):
             response.headers["Cache-Control"] = "private, no-store"
         return response
 
@@ -99,7 +99,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         CORSMiddleware,
         allow_origins=[settings.allowed_origin],
         allow_methods=["GET", "POST", "PATCH", "DELETE"],
-        allow_headers=["Authorization", "Content-Type"],
+        allow_headers=["Authorization", "Content-Type", "X-Profile-ID"],
     )
 
     @app.get("/health")
@@ -126,6 +126,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 "summary_model":getattr(app.state.summary_provider,'model',None),
                 "semantic_model":getattr(app.state.embedder,'model_id',None)}
 
+    app.include_router(profiles.router)
     app.include_router(auth.router)
     app.include_router(records.router)
     app.include_router(intelligence.router)

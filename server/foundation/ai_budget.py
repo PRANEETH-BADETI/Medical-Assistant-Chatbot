@@ -15,6 +15,7 @@ from .answering import ModelUnavailable, AIBudgetExceeded
 # USD per million tokens; Flash uses the higher announced January 2027 rates
 # even during the December discount. Reservations include maximum thinking/output.
 REVIEWED_RATES = {
+    'gemini-embedding-001': (.15, 0),
     'gemini-3.1-flash-lite': (.25, 1.5),
     'gemini-3.5-flash-lite': (.30, 2.5),
     'gemini-3.6-flash': (1.5, 7.5),
@@ -28,7 +29,8 @@ def reservation_cost(model,input_tokens,output_tokens):
     return math.ceil((input_tokens*input_rate+output_tokens*output_rate)*1.1)
 
 def reserve(model,input_tokens,output_tokens):
-    if not os.getenv('AI_TEST_BUDGET_USD'): return
+    if not os.getenv('AI_TEST_BUDGET_USD'):
+        raise ModelUnavailable('Configure an authorized AI spending limit before paid requests')
     cost=reservation_cost(model,input_tokens,output_tokens)
     limit=int(float(os.environ['AI_TEST_BUDGET_USD'])*1_000_000)
     maximum_calls=int(os.getenv('AI_TEST_MAX_CALLS','96'))

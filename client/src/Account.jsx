@@ -56,7 +56,7 @@ export function AccountAccess() {
         <p className="auth-statement">Your health records, in one place.</p>
         <p>Understand the story behind your numbers.</p><ol className="auth-steps"><li><span>01</span> Bring your reports together</li><li><span>02</span> Follow changes over time</li><li><span>03</span> Ask, with the source in view</li></ol>
       </div>
-      <small>Educational demo · Use synthetic documents only</small>
+      <small>Educational demo · Use synthetic or approved demo documents</small>
     </div>
     <section className="auth-content">
       <div><h1>{title}</h1>
@@ -89,10 +89,38 @@ export function AccountAccess() {
 }
 
 export function Settings() {
-  const { account, signOut } = useSession()
+  const { account, signOut, api, profiles, profileId, setProfileId, refreshProfiles } = useSession()
   const [error, setError] = useState(null)
+  const [busy, setBusy] = useState(false)
+  async function manage(event, path, method) {
+    event.preventDefault(); setBusy(true); setError(null)
+    try {
+      const body = method === 'DELETE' ? undefined : { display_name: new FormData(event.currentTarget).get('display_name') }
+      const result = await api(path, {method, body})
+      await refreshProfiles()
+      if (method === 'POST') setProfileId(result.id)
+    } catch (failure) { setError(failure) } finally { setBusy(false) }
+  }
   return <>
     <PageHeading title="Settings">Manage your session and find your privacy controls.</PageHeading>
+    <section className="panel section"><h2>Patient profiles</h2>
+      <p>Each profile has separate reports, trends, conversations and summaries. Choose the right profile before uploading.</p>
+      <ErrorMessage error={error}/>
+      {profiles.map(profile => <form className="actions profile-editor" key={profile.id} onSubmit={event => manage(event, '/profiles/' + profile.id, 'PATCH')}>
+        <label>Profile name<input name="display_name" defaultValue={profile.display_name} maxLength={80} required /></label>
+        <button className="button secondary" disabled={busy}>Save name</button>
+        <button type="button" className="button secondary" disabled={busy || profileId === profile.id} onClick={() => setProfileId(profile.id)}>{profileId === profile.id ? 'Current profile' : 'Use profile'}</button>
+        <button type="button" className="button danger" disabled={busy || profiles.length <= 1} onClick={async () => {
+          if (!window.confirm('Delete ' + profile.display_name + ' and its reports, chats and summaries? This cannot be undone.')) return
+          setBusy(true); setError(null)
+          try { await api('/profiles/' + profile.id, {method:'DELETE'}); await refreshProfiles() } catch (failure) { setError(failure) } finally { setBusy(false) }
+        }}>Delete profile</button>
+      </form>)}
+      <form className="actions profile-editor" onSubmit={event => manage(event, '/profiles', 'POST')}>
+        <label>New profile<input name="display_name" placeholder="e.g. Dad" maxLength={80} required /></label>
+        <button className="button primary" disabled={busy || profiles.length >= 10}>Add profile</button>
+      </form>
+    </section>
     <section className="panel section"><h2><LockKeyhole size={19} /> Account</h2>
       <p>Signed in as <strong className="break-all">{account.email}</strong></p>
       <ErrorMessage error={error} />

@@ -8,7 +8,7 @@ from sqlalchemy import delete, select
 from sqlalchemy.orm import Session, sessionmaker
 
 from .assistant_models import DocumentChunk
-from .answering import SelectionError
+from .answering import SelectionError, ModelUnavailable
 from .embeddings import page_passages, vector_literal
 from .extraction import Extraction, ExtractionError, extract_document
 from .ingestion import invalidate_generated_replies
@@ -151,7 +151,7 @@ def process_job(sessions: sessionmaker, storage: Storage, job_id: UUID, *, embed
             try:
                 vectors = embedder.literals(passages) if passages else []
                 semantic = embedder.model_id, dict(zip(passages, vectors, strict=True))
-            except SelectionError as error:
+            except (SelectionError, ModelUnavailable) as error:
                 logger.warning("Semantic indexing will require backfill (%s)", type(error).__name__)
         finish(sessions, job_id, attempt, result, None, semantic)
 

@@ -93,3 +93,10 @@ On macOS or Linux use `python3.12 -m venv server/.venv` and `server/.venv/bin/py
 - `client/src/` is the React patient interface. The old Streamlit files are kept in `client/` for reference.
 
 The development migration creates `vitaai_*` tables. Legacy accounts and chat data would require a separately designed migration and are outside the current setup.
+
+
+### Patient profiles and Google retrieval
+
+Use the header profile selector to switch between isolated patient histories without signing out. Add, rename or delete profiles in **Account & privacy**; each has its own reports, conversations, trends and summaries. Select the intended profile before upload: patient names are not automatically matched.
+
+The configured cloud retrieval path uses Google `gemini-embedding-001` with 768-dimensional vectors stored in Supabase/pgvector. The public reference index is separate from private profiles. Both embedding and generation calls share the configured durable spending limit; missing budget configuration blocks paid calls. The hosted Compose setup does not require Ollama in Google mode. See [data sources and demo provenance](docs/DATA_SOURCES.md) and [hosting](docs/HOSTING.md).

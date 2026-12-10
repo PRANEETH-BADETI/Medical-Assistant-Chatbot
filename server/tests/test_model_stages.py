@@ -103,9 +103,11 @@ def test_existing_history_excludes_administrative_misclassification(client):
 def test_gemini_stage_limits_and_thinking_are_bounded_without_live_calls(monkeypatch):
  from io import BytesIO
  from server.foundation.gemini import Gemini
- monkeypatch.delenv('AI_TEST_BUDGET_USD',raising=False)
+ monkeypatch.setenv('AI_TEST_BUDGET_USD','1')
+ monkeypatch.setattr('server.foundation.ai_budget.reserve',lambda *args:None)
  class Transport:
   def open(self,request,timeout):
+   if request.full_url.endswith(':countTokens'):return BytesIO(b'{"totalTokens":10}')
    config=json.loads(request.data)['generationConfig']
    assert config['maxOutputTokens']==256
    assert config['thinkingConfig']=={'thinkingLevel':'MINIMAL'}

@@ -7,6 +7,7 @@ from uuid import UUID
 from typing import Literal
 from types import SimpleNamespace
 import logging
+import re
 
 from fastapi import APIRouter, HTTPException, Request, Response
 from pydantic import BaseModel, Field
@@ -46,16 +47,18 @@ def history(db, account_id):
                            'document_id': str(doc.id), 'filename': doc.filename})
     signature = {'records': records, 'events': events, 'versions': sorted((str(r.id),r.version) for r,_ in readings)}
     digest = hashlib.sha256(json.dumps(signature,sort_keys=True,default=str).encode()).hexdigest()
-    return {'records': records, 'events': events, 'digest': digest}
+    data_source=db.scalar(select(PatientProfile.data_source).where(PatientProfile.account_id==account_id,
+        PatientProfile.archived_at.is_(None)).order_by(PatientProfile.created_at,PatientProfile.id).limit(1))
+    return {'records': records, 'events': events, 'digest': digest, 'data_source':data_source}
 
 def queue_insight(db, patient_id):
-    account_id = db.scalar(select(PatientProfile.account_id).where(PatientProfile.id == patient_id))
+    account_id = db.scalar(select(PatientProfile.account_id).where(PatientProfile.id == patient_id, PatientProfile.archived_at.is_(None)))
     if account_id is None: return
     # Same transaction as extraction/correction/deletion; dispatcher recovers publication failure.
-    db.execute(update(PatientArtifact).where(PatientArtifact.account_id==account_id,
+    db.execute(update(PatientArtifact).where(PatientArtifact.account_id==account_id, PatientArtifact.patient_id==patient_id,
         PatientArtifact.kind.in_(('insight','brief')), PatientArtifact.status.in_(('ready','pending')))
         .values(status='stale'))
-    db.add(PatientArtifact(account_id=account_id,kind='insight',status='pending',payload={}))
+    db.add(PatientArtifact(account_id=account_id,patient_id=patient_id,kind='insight',status='pending',payload={}))
 
 def artifact_response(db, account_id, item, snapshot=None):
     snapshot = snapshot or history(db,account_id)
@@ -103,7 +106,8 @@ def synthesize(provider, snapshot, trends, purpose):
         'Propose up to four related care episodes with a short title and supporting record source IDs; '
         'use neutral test or visit titles, never inferred disease names, and no duplicate groups or groups with fewer than two different reports; '
         'these are proposed associations for the patient to review, not established clinical facts.',
-        [{'text': json.dumps({'records':prompt_records,'events':prompt_events, 'trends':prompt_trends},default=str)}],Insight)
+        [{'text': json.dumps({'records':prompt_records,'events':prompt_events, 'trends':prompt_trends,
+          'date_context':'MIMIC-IV dates are consistently shifted; preserve their order and intervals, do not compare with the real current calendar.' if snapshot.get('data_source')=='mimic-iv-demo/2.2' else None},default=str)}],Insight)
     if not result.sources or any(i < 1 or i > len(records) for i in result.sources):
         raise SelectionError('Invalid insight references')
     from .generation import NUMBER,UNSAFE_FORMAT,PERSONAL_CLAIM
@@ -111,13 +115,21 @@ def synthesize(provider, snapshot, trends, purpose):
     result.summary=strip_citation_markers(result.summary,result.sources)
     result.changes=[strip_citation_markers(t,result.sources) for t in result.changes]
     result.questions=[strip_citation_markers(t,result.sources) for t in result.questions]
-    text=' '.join([result.summary,*result.changes,*result.questions])
     support=[]
     for index in set(result.sources):
         record=records[index-1]
         content={'record':{k:v for k,v in record.items() if k!='summary'},'events':[e for e in snapshot['events'] if e.get('document_id')==record['id']],
                  'measurements':[{**p,'name':s['name'],'unit':s['unit']} for s in trends['series'] for p in s['points'] if p['document_id']==record['id']]}
         support.append(SimpleNamespace(document_id=record['id'],lab=None,text=json.dumps(content,default=str)))
+    source_text=' '.join(item.text for item in support).casefold()
+    unsupported_severity=any(match.group().casefold() not in source_text for match in
+        re.finditer(r'\b(?:mild|moderate|severe)\s+an[ae]mia\b',result.summary,re.I))
+    if unsupported_severity:
+        if not result.changes:
+            raise SelectionError('Unrecorded condition severity in insight')
+        # Retain useful generated, source-checked changes instead of a new diagnosis/severity.
+        result.summary=' '.join(result.changes[:2])
+    text=' '.join([result.summary,*result.changes,*result.questions])
     allowed=source_number_keys(support)
     derived=derived_numbers([{'data':trends}],support)
     allowed.update(number_keys(' '.join(derived)))
@@ -132,9 +144,11 @@ def synthesize(provider, snapshot, trends, purpose):
             episodes.append({'title':episode.title,'records':[records[i-1] for i in dict.fromkeys(episode.sources)],
                              'proposed':True})
     return {**result.model_dump(), 'episodes':episodes,'sources':[records[i-1] for i in dict.fromkeys(result.sources)],
-            'model': provider.model, 'label':'AI-assisted patient summary'}
+            'model': provider.model, 'label':'AI-assisted patient summary',
+            'summary_basis':'dated_result_changes' if unsupported_severity else 'generated_overview'}
 
 def refresh_insight(sessions, identifier, provider):
+    from . import profiles  # register the same profile boundary in worker processes
     with sessions.begin() as db:
         item = db.scalar(select(PatientArtifact).where(PatientArtifact.id==identifier).with_for_update())
         if item is None: return
@@ -146,7 +160,9 @@ def refresh_insight(sessions, identifier, provider):
         item.payload={'attempts':attempts+1,'lease_until':int(time())+(270 if getattr(provider,'deadline_seconds',0) else 90)}
         item.status='processing'
         account_id=item.account_id
+        patient_id=item.patient_id
     with sessions() as db:
+        db.info['patient_id']=patient_id
         snapshot=history(db,account_id)
         trends=series(db,account_id)
     try:
@@ -158,6 +174,7 @@ def refresh_insight(sessions, identifier, provider):
         status='failed'
     with sessions.begin() as db:
         item=db.get(PatientArtifact,identifier)
+        db.info['patient_id']=patient_id
         if item and item.status=='processing':
             item.status=status if history(db,account_id)['digest']==snapshot['digest'] else 'stale'
             item.payload=payload

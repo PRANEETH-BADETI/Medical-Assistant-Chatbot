@@ -179,6 +179,8 @@ def run(provider, embedder, db, account_id, conversation_id, question, selected=
         # during inference; the final ownership/fingerprint check runs afresh.
         db.rollback()
         stage_provider = getattr(provider,'planner',provider) if args[-1] in (Decision,CitationLinks) else provider
+        if snapshot.get('data_source')=='mimic-iv-demo/2.2':
+            args=(args[0]+' This profile is a deidentified MIMIC-IV demo. Its dates are shifted: use recorded ordering and intervals; do not interpret its future years as errors or compare them with today.',*args[1:])
         if hasattr(stage_provider,'deadline_seconds'):
             remaining=int(deadline-monotonic())
             if remaining<1: raise ModelUnavailable('Agent deadline exceeded')

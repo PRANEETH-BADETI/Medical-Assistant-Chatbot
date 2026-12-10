@@ -18,10 +18,13 @@ try { $expectedBuild = ([BitConverter]::ToString($hasher.ComputeHash([Text.Encod
 if ($AI -eq 'local') {
     & (Join-Path $PSScriptRoot 'start-local-ai.ps1')
     $env:AI_PROVIDER = 'ollama'
+    $env:EMBEDDING_PROVIDER = 'local'
     $env:VITAAI_WORKER_CONCURRENCY = '1'
     $env:RAG_MODEL_URL = 'http://host.docker.internal:11435'
 } else {
-    & (Join-Path $PSScriptRoot 'start-local-ai.ps1') -EmbeddingsOnly
+    $embeddingLine = Get-Content -LiteralPath (Join-Path $projectRoot '.env') | Where-Object { $_ -match '^EMBEDDING_PROVIDER=gemini$' }
+    $env:EMBEDDING_PROVIDER = if ($embeddingLine) { 'gemini' } else { 'local' }
+    if (-not $embeddingLine) { & (Join-Path $PSScriptRoot 'start-local-ai.ps1') -EmbeddingsOnly }
     $env:RAG_MODEL_URL = 'http://host.docker.internal:11435'
     $env:AI_PROVIDER = 'gemini'
     $env:VITAAI_WORKER_CONCURRENCY = '2'

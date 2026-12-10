@@ -44,8 +44,12 @@ class PatientProfile(Base):
 
     id: Mapped[UUID] = mapped_column(Uuid, primary_key=True, default=uuid4)
     account_id: Mapped[UUID] = mapped_column(
-        ForeignKey("vitaai_accounts.id", ondelete="CASCADE"), unique=True
+        ForeignKey("vitaai_accounts.id", ondelete="CASCADE"), index=True
     )
+    display_name: Mapped[str] = mapped_column(String(80), default="My health")
+    data_source: Mapped[str | None] = mapped_column(String(80))
+    created_at: Mapped[int] = mapped_column(BigInteger, default=lambda: int(time()))
+    archived_at: Mapped[int | None] = mapped_column(BigInteger)
 
 
 class Document(Base):
@@ -128,6 +132,7 @@ class PatientArtifact(Base):
     __tablename__ = "vitaai_patient_artifacts"
     id: Mapped[UUID] = mapped_column(Uuid, primary_key=True, default=uuid4)
     account_id: Mapped[UUID] = mapped_column(ForeignKey("vitaai_accounts.id", ondelete="CASCADE"), index=True)
+    patient_id: Mapped[UUID | None] = mapped_column(ForeignKey("vitaai_patient_profiles.id", ondelete="CASCADE"), index=True)
     kind: Mapped[str] = mapped_column(String(20))
     status: Mapped[str] = mapped_column(String(20), default="pending")
     payload: Mapped[dict] = mapped_column(JSON, default=dict)

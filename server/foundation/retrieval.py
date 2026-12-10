@@ -1,10 +1,11 @@
 import json
 import re
+import math
 from collections import defaultdict
 from dataclasses import dataclass
 from uuid import UUID
 
-from sqlalchemy import Float, cast, func, literal_column, or_, select
+from sqlalchemy import Float, cast, case, func, literal_column, or_, select
 from sqlalchemy.orm import Session
 
 from .assistant_models import DocumentChunk, KnowledgePassage, Vector, search_vector
@@ -153,7 +154,8 @@ def semantic_rankings(db: Session, statement, table, words, semantic, model_id):
                                  .order_by(func.ts_rank(fts, tsquery).desc(), table.id).limit(SEARCH_LIMIT)).all()
         dense = []
         if semantic is not None:
-            distance = table.semantic_embedding.op("<=>", return_type=Float())(cast(json.dumps(semantic), Vector()))
+            distance = case((table.semantic_model == model_id,
+                table.semantic_embedding.op("<=>", return_type=Float())(cast(json.dumps(semantic), Vector(len(semantic))))), else_=None)
             dense = db.execute(statement.where(table.semantic_model == model_id, distance < 0.62)
                                .order_by(distance, table.id).limit(SEARCH_LIMIT)).all()
         return lexical, dense
@@ -178,6 +180,8 @@ def ranked_rows(db: Session, statement, table, query: str, *, semantic=None, mod
     words = set(terms(query)[:32])
     if model_id:
         ranked = fuse(semantic_rankings(db, statement, table, words, semantic, model_id))
+        if semantic is not None:
+            ranked.sort(key=lambda row: (-semantic_score(row[0],semantic,model_id,words),str(row[0].id)))
         return [row for row in ranked if not INJECTION.search(row[0].text)][:EVIDENCE_LIMIT]
     if not words:
         return []
@@ -191,6 +195,19 @@ def ranked_rows(db: Session, statement, table, query: str, *, semantic=None, mod
         if overlap and overlap / len(words) >= 0.4 and not INJECTION.search(row[0].text):
             matches.append(row)
     return matches[:EVIDENCE_LIMIT]
+
+
+def semantic_score(item, query, model_id, words):
+    """Rerank the fused shortlist with stored vectors; generic keyword hits cannot dominate."""
+    similarity=0.0
+    if item.semantic_model==model_id and item.semantic_embedding:
+        vector=json.loads(item.semantic_embedding) if isinstance(item.semantic_embedding,str) else item.semantic_embedding
+        denominator=math.hypot(*query)*math.hypot(*vector)
+        if len(vector)==len(query) and denominator:
+            similarity=sum(a*b for a,b in zip(query,vector))/denominator
+    overlap=len(words & set(terms(item.text)))/max(1,len(words))
+    title_overlap=len(words & set(terms(getattr(item,'title',''))))/max(1,len(words))
+    return similarity+0.1*overlap+0.05*title_overlap
 
 
 def retrieve_private(db: Session, account_id: UUID, query: str, document_id: UUID | None, **options):

@@ -103,7 +103,8 @@ def test_day_one_document_survives_the_document_migration(database):
         connection.execute(Account.__table__.insert().values(
             id=account_id, email=FIRST_EMAIL, password_hash="synthetic", active=True
         ))
-        connection.execute(PatientProfile.__table__.insert().values(id=patient_id, account_id=account_id))
+        connection.execute(text('INSERT INTO vitaai_patient_profiles (id, account_id) VALUES (:id, :account)'),
+                           {'id':patient_id.hex, 'account':account_id.hex})
         connection.execute(text(
             "INSERT INTO vitaai_documents (id, patient_id, filename, status) "
             "VALUES (:id, :patient, 'existing.pdf', 'ready')"

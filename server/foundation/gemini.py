@@ -41,6 +41,8 @@ class Gemini:
         self.http = build_opener(ProxyHandler({}), NoRedirect)
 
     def generate(self, instruction: str, parts: list[dict], shape: type[BaseModel], *, timeout=22):
+        if not os.getenv('AI_TEST_BUDGET_USD'):
+            raise ModelUnavailable('Configure an authorized AI spending limit before paid requests')
         schema = provider_schema(shape.model_json_schema())
         if "episodes" in shape.model_fields:
             schema["required"] = list(dict.fromkeys([*schema.get("required", []), "episodes"]))

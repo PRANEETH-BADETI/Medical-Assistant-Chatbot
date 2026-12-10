@@ -16,7 +16,7 @@ NUMBER = r"[+-]?(?:\d+(?:\.\d+)?|\.\d+)"
 VALUE = re.compile(rf"(?:(<=|>=|<|>|≤|≥|=)\s*)?({NUMBER})")
 INTERVAL = re.compile(rf"({NUMBER})\s*[-–—]\s*({NUMBER})")
 TEXT_VALUES = {"positive", "negative", "reactive", "non-reactive", "detected", "not detected"}
-MISSING = {"", "-", "—"}
+MISSING = {"", "-", "—", "Not recorded", "not recorded"}
 REPORT_KINDS = {
     "lab_report": r"\b(?:laboratory report|lab report|laboratory results|complete blood count)\b",
     "prescription": r"\bprescription\b",

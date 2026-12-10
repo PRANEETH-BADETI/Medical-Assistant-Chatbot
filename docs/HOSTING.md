@@ -1,10 +1,10 @@
-# Deploy the complete synthetic demo
+# Deploy the educational demo
 
 Recommended first deployment: one Linux x86-64 VPS with Docker Compose, plus Supabase database/private storage, Brevo and Gemini. Approximately 2 vCPU / 4 GB RAM is a starting sizing suggestion, not a measured capacity guarantee. Compare current monthly price, region, backups and static IPv4 costs before purchasing. Nothing was provisioned or published by this change.
 
-Caddy serves React over HTTPS and forwards `/api/*` to FastAPI on the private Docker network. The server also runs a Celery worker, scheduler, Redis job broker and private MiniLM embedding service. Supabase does not host those processes. Redis is needed for jobs even without caching. Pinecone is unnecessary for the existing pgvector index.
+Caddy serves React over HTTPS and forwards `/api/*` to FastAPI on the private Docker network. The server also runs a Celery worker, scheduler, Redis job broker and uses Google embeddings. The local embedding service is optional. Supabase does not host those processes. Redis is needed for jobs even without caching. Pinecone is unnecessary for the existing pgvector index.
 
-Local personal-answer quality has failed acceptance. Start with a synthetic educational staging demo. Gemini must pass the same source/date/unit checks before claiming an improvement. Paid testing remains stopped.
+Local personal-answer quality has failed acceptance. Start with a synthetic educational staging demo. Gemini must pass the same source/date/unit checks before claiming an improvement. Testing is bounded by the explicitly approved cumulative allowance; that allowance is not an ongoing production budget.
 
 ## Server and domain
 
@@ -36,13 +36,13 @@ Create the ignored root `.env` using a secret manager or secure transfer, then `
 | `GEMINI_PLANNER_MODEL`, `GEMINI_SUMMARY_MODEL` | Optional independent planning/greeting/citation-repair and health-summary models |
 | `AI_TEST_BUDGET_USD`, `AI_TEST_BUDGET_ID` | Preserve approved values and durable ledger; do not reset to resume tests |
 | `AI_TEST_MAX_CALLS` | Defaults to 96; extending this needs authorization and does not reset dollar reservations |
-| `SEMANTIC_MODEL` | `all-minilm:22m` |
-| `SEMANTIC_MODEL_REVISION` | `1b226e2802dbb772b5fc32a58f103ca1804ef7501331012de126ab22f67475ef` |
+| `EMBEDDING_PROVIDER` | `gemini` for Google gemini-embedding-001, normalized 768-dimensional vectors |
+| `SEMANTIC_MODEL`, `SEMANTIC_MODEL_REVISION` | Used only for the optional pinned local embedding adapter |
 | `POSTGRES_PASSWORD`, `POSTGRES_ADMIN_PASSWORD` | Base Compose requires legacy values for interpolation; these do not configure Supabase. Preserve existing private values or generate unused local values for a fresh deployment. |
 
 The hosted override sets `RAG_MODEL_URL=http://embeddings:11434`; it never uses the laptop endpoint. It removes API port publication and the Mailpit dependency. Use all three Compose files below, not bare `docker compose up`.
 
-**Spending control:** after the original 96-call pause, the owner authorized using only the remainder of the original $1 allowance. The private configuration extends the call ceiling to 128 while preserving the same ledger identity, $1 dollar ceiling and prior reservations. New reviewed rates cover the configured models; the ledger is now close to its limit. Hosting needs an explicitly approved operating budget. Do not rename the ledger or clear reservations to bypass the limit.
+**Spending control:** the owner authorized extending the existing cumulative test ceiling to $1.50, preserving the same ledger, earlier reservations and calls. The call ceiling is 512 to cover corpus embedding batches. Generation and Google embeddings share this durable limit. Missing budget configuration denies paid calls. Do not rename/reset the ledger to bypass it. Keep a deliberate limit after deployment; operators can control spending even on a public demo.
 
 The existing database dollar ceiling is durable: changing only `AI_TEST_BUDGET_USD` does not raise that existing ceiling. Any future increase needs an explicitly authorized, reviewed update to the existing policy/ledger. The current test allowance is not an ongoing production budget. Budget exhaustion has a distinct chat message so it is not mistaken for a broken model connection.
 
@@ -50,7 +50,7 @@ Current synthetic configuration: `gemini-3.5-flash-lite` for planning, greetings
 
 The reservation policy includes maximum output/thinking tokens and a 10% cushion. Flash reservations use its higher announced January 2027 rates even during the December discount. Planning/citation repair use minimal thinking; patient/report tasks use low thinking, with bounded output. No paid search tools or automatic paid fallback were added. A hosted validation failure can attempt one citation-only repair using the lightweight model; answer text stays fixed and all source/unit/number checks run again.
 
-Retain the existing 384-dimensional MiniLM index initially. Gemini embeddings require deliberate dimension/index migration and re-indexing, not just a changed environment variable.
+Migration 0011 supports model-tagged dimensions during the transition. Reindex public references with `python -m server.foundation.semantic`; reindex an explicitly approved private profile with `python -m server.foundation.semantic --profile PROFILE_UUID`. Restarting a server never automatically re-embeds the corpus. Never send unapproved medical content to a provider.
 
 ## Build and start on the Linux server
 
@@ -60,12 +60,10 @@ Define a helper so every command selects the correct files/project:
 dc() { docker compose -p vitaai-hosted --env-file .env -f compose.yaml -f compose.supabase.yaml -f compose.hosted.yaml "$@"; }
 dc config --quiet
 dc build api worker web
-dc up -d embeddings redis
-dc exec embeddings ollama pull all-minilm:22m
-dc exec embeddings ollama list
+dc up -d redis
 ```
 
-Check the full embedding digest against `SEMANTIC_MODEL_REVISION` using the private service's `/api/tags` metadata. The app also enforces this pin. If a tag changes, review/re-index deliberately rather than silently changing the revision.
+Google mode requires no Ollama download or service. For optional local embeddings, explicitly select the `local-embeddings` Compose profile, initialize the pinned MiniLM weights and set `EMBEDDING_PROVIDER=local`; review/reindex deliberately.
 
 Back up the database and originals before migrations. The existing migration role's default privileges must grant runtime access to newly created tables, including `vitaai_browser_sessions`. Do not grant schema ownership to the runtime role.
 
@@ -93,3 +91,5 @@ Use `dc logs --tail 50 api worker scheduler` privately for diagnostics. `/ready`
 Record the deployed commit and take a backup. Fetch/review `vitaai-v2`, rebuild, migrate separately, restart selected services and retest through HTTPS. Stop safely with `dc stop web api worker scheduler`; preserve volumes and Supabase. Roll back code only when schema-compatible; do not automatically downgrade/erase a live database.
 
 Local build/config checks do not prove VPS capacity, DNS/TLS, external email delivery, backup restoration or Gemini quality. Those require the selected host/domain and authorized provider tests. No public deployment has been performed.
+
+See [DATA_SOURCES.md](DATA_SOURCES.md) for the approved MIMIC demo provenance, shifted dates and limits. Test same-account profile boundaries as well as separate-account isolation before public release.

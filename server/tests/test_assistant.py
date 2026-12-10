@@ -202,14 +202,15 @@ def test_migration_indexes_existing_day_two_pages(database):
         account = Account(email=FIRST_EMAIL, password_hash="test-only", active=True)
         db.add(account)
         db.flush()
-        patient = PatientProfile(account_id=account.id)
-        db.add(patient)
-        db.flush()
+        # Seed the historical schema, not the current ORM's newer profile columns.
+        patient_id = uuid4()
+        db.execute(text('INSERT INTO vitaai_patient_profiles (id, account_id) VALUES (:id, :account)'),
+                   {'id':patient_id.hex, 'account':account.id.hex})
         document_id = uuid4()
         db.execute(text(
             "INSERT INTO vitaai_documents (id, patient_id, filename, status) "
             "VALUES (:id, :patient_id, 'existing.pdf', 'ready')"
-        ), {"id": document_id.hex, "patient_id": patient.id.hex})
+        ), {"id": document_id.hex, "patient_id": patient_id.hex})
         page = DocumentPage(document_id=document_id, text="Existing synthetic document text.", number=1,
                             method="native", uncertain=False)
         db.add(page)
