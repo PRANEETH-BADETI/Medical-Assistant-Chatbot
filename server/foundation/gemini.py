@@ -41,7 +41,8 @@ class Gemini:
         self.http = build_opener(ProxyHandler({}), NoRedirect)
 
     def generate(self, instruction: str, parts: list[dict], shape: type[BaseModel], *, timeout=22):
-        if not os.getenv('AI_TEST_BUDGET_USD'):
+        from .ai_budget import cap_enabled
+        if cap_enabled() and not os.getenv('AI_TEST_BUDGET_USD'):
             raise ModelUnavailable('Configure an authorized AI spending limit before paid requests')
         schema = provider_schema(shape.model_json_schema())
         if "episodes" in shape.model_fields:
@@ -60,7 +61,7 @@ class Gemini:
         }
         if self.model in ('gemini-3.1-flash-lite','gemini-3.5-flash-lite','gemini-3.6-flash'):
             payload['generationConfig']['thinkingConfig'] = {'thinkingLevel': 'MINIMAL' if shape.__name__ in ('Decision','SocialReply','CitationLinks') else 'LOW'}
-        if os.getenv('AI_TEST_BUDGET_USD'):
+        if cap_enabled() and os.getenv('AI_TEST_BUDGET_USD'):
             # countTokens is a non-generative request; reserve its exact input plus maximum output.
             count_request=Request(self.url.replace(':generateContent', ':countTokens'),
                 data=json.dumps({'generateContentRequest':{'model':'models/'+self.model,**payload}}).encode(),

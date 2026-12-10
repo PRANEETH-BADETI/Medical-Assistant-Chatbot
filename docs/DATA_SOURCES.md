@@ -29,3 +29,6 @@ Documents are clearly labeled **reformatted extracts**, not original hospital re
 Each account has isolated patient profiles. Choose the profile before uploading; VitaAI does not automatically separate different people based on names in documents. Report access, chats, trends, insights, episodes and visit briefs follow the selected profile. Shared reference knowledge remains global.
 
 Google `gemini-embedding-001` uses 768-dimensional normalized vectors and separate retrieval-query/document tasks. It does not store the vector database; Supabase does. Hosted generation and embeddings require an explicitly configured spending limit and share the durable reservation ledger. Raw/derived MIMIC medical content was sent to Gemini only after explicit content-and-destination authorization. That authorization does not cover other people's records or a clinical deployment.
+
+
+Application spending limits are optional: `AI_SPENDING_CAP_ENABLED=0` explicitly disables both the shared dollar ceiling and call ceiling. The current local configuration uses this setting at the owner's request. Historical ledger entries are retained. With the default `1`, budget configuration and the existing durable ceiling are enforced. Provider billing, quotas, request size limits and answer validation remain separate. No automatic paid tests are implied by disabling the cap.

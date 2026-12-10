@@ -93,3 +93,6 @@ Record the deployed commit and take a backup. Fetch/review `vitaai-v2`, rebuild,
 Local build/config checks do not prove VPS capacity, DNS/TLS, external email delivery, backup restoration or Gemini quality. Those require the selected host/domain and authorized provider tests. No public deployment has been performed.
 
 See [DATA_SOURCES.md](DATA_SOURCES.md) for the approved MIMIC demo provenance, shifted dates and limits. Test same-account profile boundaries as well as separate-account isolation before public release.
+
+
+Application spending limits are optional: `AI_SPENDING_CAP_ENABLED=0` explicitly disables both the shared dollar ceiling and call ceiling. The current local configuration uses this setting at the owner's request. Historical ledger entries are retained. With the default `1`, budget configuration and the existing durable ceiling are enforced. Provider billing, quotas, request size limits and answer validation remain separate. No automatic paid tests are implied by disabling the cap.

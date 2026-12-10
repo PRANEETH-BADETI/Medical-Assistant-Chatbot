@@ -61,6 +61,25 @@ def test_paid_models_require_explicit_budget(monkeypatch):
         model.generate('Hi',[{'text':'Hi'}],SocialReply)
 
 
+def test_explicit_cap_removal_skips_ledger_and_count_request(monkeypatch):
+    from server.foundation.ai_budget import reserve
+    from server.foundation.gemini import Gemini
+    from server.foundation.generation import SocialReply
+    monkeypatch.setenv('AI_SPENDING_CAP_ENABLED','0')
+    monkeypatch.delenv('AI_TEST_BUDGET_USD',raising=False)
+    monkeypatch.delenv('DATABASE_URL',raising=False)
+    reserve('gemini-3.6-flash',100000,2048)
+    calls=[]
+    class HTTP:
+        def open(self,request,**kwargs):
+            assert request.full_url.endswith(':generateContent')
+            calls.append(request)
+            return io.BytesIO(json.dumps({'candidates':[{'finishReason':'STOP','content':{'parts':[{'text':'{"text":"Hello"}'}]}}]}).encode())
+    model=Gemini('test-key','gemini-3.5-flash-lite');model.http=HTTP()
+    assert model.generate('Greeting',[{'text':'Hi'}],SocialReply).text=='Hello'
+    assert len(calls)==1
+
+
 def test_semantic_shortlist_prefers_relevance_over_generic_keywords():
     from types import SimpleNamespace
     from server.foundation.retrieval import semantic_score

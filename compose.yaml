@@ -4,6 +4,7 @@ x-backend: &backend
   build: .
 
 x-ai-env: &ai-env
+  AI_SPENDING_CAP_ENABLED: ${AI_SPENDING_CAP_ENABLED:-1}
   AI_TEST_BUDGET_USD: ${AI_TEST_BUDGET_USD:-}
   AI_TEST_BUDGET_ID: ${AI_TEST_BUDGET_ID:-approved-synthetic-v3}
   AI_TEST_MAX_CALLS: ${AI_TEST_MAX_CALLS:-96}

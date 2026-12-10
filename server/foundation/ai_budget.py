@@ -28,7 +28,13 @@ def reservation_cost(model,input_tokens,output_tokens):
     input_rate,output_rate=REVIEWED_RATES[model]
     return math.ceil((input_tokens*input_rate+output_tokens*output_rate)*1.1)
 
+def cap_enabled():
+    return os.getenv('AI_SPENDING_CAP_ENABLED', '1') != '0'
+
+
 def reserve(model,input_tokens,output_tokens):
+    if not cap_enabled():
+        return
     if not os.getenv('AI_TEST_BUDGET_USD'):
         raise ModelUnavailable('Configure an authorized AI spending limit before paid requests')
     cost=reservation_cost(model,input_tokens,output_tokens)

@@ -100,3 +100,6 @@ The development migration creates `vitaai_*` tables. Legacy accounts and chat da
 Use the header profile selector to switch between isolated patient histories without signing out. Add, rename or delete profiles in **Account & privacy**; each has its own reports, conversations, trends and summaries. Select the intended profile before upload: patient names are not automatically matched.
 
 The configured cloud retrieval path uses Google `gemini-embedding-001` with 768-dimensional vectors stored in Supabase/pgvector. The public reference index is separate from private profiles. Both embedding and generation calls share the configured durable spending limit; missing budget configuration blocks paid calls. The hosted Compose setup does not require Ollama in Google mode. See [data sources and demo provenance](docs/DATA_SOURCES.md) and [hosting](docs/HOSTING.md).
+
+
+Application spending limits are optional: `AI_SPENDING_CAP_ENABLED=0` explicitly disables both the shared dollar ceiling and call ceiling. The current local configuration uses this setting at the owner's request. Historical ledger entries are retained. With the default `1`, budget configuration and the existing durable ceiling are enforced. Provider billing, quotas, request size limits and answer validation remain separate. No automatic paid tests are implied by disabling the cap.

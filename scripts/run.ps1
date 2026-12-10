@@ -28,7 +28,7 @@ if ($AI -eq 'local') {
     $env:RAG_MODEL_URL = 'http://host.docker.internal:11435'
     $env:AI_PROVIDER = 'gemini'
     $env:VITAAI_WORKER_CONCURRENCY = '2'
-    Write-Host 'Gemini profile selected. Existing paid-budget limits remain in effect.'
+    Write-Host 'Gemini profile selected. Spending limits follow AI_SPENDING_CAP_ENABLED in the private .env.'
 }
 # Windows PowerShell treats Docker progress on stderr as errors when redirected.
 # Use the native exit code to decide whether startup actually failed.
