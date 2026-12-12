@@ -44,7 +44,11 @@ def current_account(request: Request, db: Database, token: BearerToken) -> Accou
         if account is None or not account.active:
             raise unauthorized
         check_browser_origin(request)
-        select_profile(request, db, account)
+        if session.demo_profile_id:
+            from .demo import authorize_demo
+            authorize_demo(request, db, session)
+        else:
+            select_profile(request, db, account)
         return account
     try:
         claims = jwt.decode(
@@ -77,13 +81,18 @@ def select_profile(request, db, account):
     if path.startswith(('/auth/', '/profiles')):
         return
     requested = request.headers.get('X-Profile-ID')
-    statement = select(PatientProfile.id).where(PatientProfile.account_id == account.id,
+    statement = select(PatientProfile.id, PatientProfile.data_source).where(PatientProfile.account_id == account.id,
         PatientProfile.archived_at.is_(None))
     if requested:
         try: identifier = UUID(requested)
         except ValueError: raise HTTPException(422, 'Invalid profile') from None
         statement = statement.where(PatientProfile.id == identifier)
-    identifier = db.scalar(statement.order_by(PatientProfile.created_at, PatientProfile.id).limit(1))
-    if identifier is None:
+    selected = db.execute(statement.order_by(PatientProfile.created_at, PatientProfile.id).limit(1)).first()
+    if selected is None:
         raise HTTPException(404, 'Profile not found')
+    identifier, data_source = selected
+    # The trusted public sample profile is sealed against ordinary uploads and
+    # edits, including by its owner. A new private report belongs in another profile.
+    if data_source == 'mimic-iv-demo/2.2' and request.method not in ('GET', 'HEAD', 'OPTIONS') and not path.startswith('/conversations'):
+        raise HTTPException(403, 'Sample reports are read-only. Select another profile for your own reports.')
     db.info['patient_id'] = identifier

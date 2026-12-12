@@ -14,6 +14,9 @@ router = APIRouter(prefix='/profiles', tags=['profiles'])
 
 @event.listens_for(Session, 'do_orm_execute')
 def enforce_profile_scope(state):
+    demo_session = state.session.info.get('demo_session_digest')
+    state.statement = state.statement.options(
+        with_loader_criteria(Conversation, Conversation.demo_session_digest == demo_session, include_aliases=True))
     patient_id = state.session.info.get('patient_id')
     if patient_id is None:
         return
@@ -27,6 +30,8 @@ def enforce_profile_scope(state):
 @event.listens_for(Session, 'before_flush')
 def assign_profile_scope(db, context, instances):
     for item in db.new:
+        if isinstance(item, Conversation):
+            item.demo_session_digest = db.info.get('demo_session_digest')
         if isinstance(item, (Conversation, PatientArtifact)) and item.patient_id is None:
             item.patient_id = db.info.get('patient_id')
             # Compatibility for trusted background/import code with one profile.

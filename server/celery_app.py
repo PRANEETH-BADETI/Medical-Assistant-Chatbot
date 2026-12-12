@@ -105,6 +105,8 @@ def cleanup_orphans():
     sessions, storage = worker_resources()
     with sessions() as db:
         clean_orphans(db, storage)
+        from .foundation.demo import clean_demo_sessions
+        clean_demo_sessions(db)
 
 
 @celery.task(name="vitaai.insight", soft_time_limit=210 if os.getenv("AI_PROVIDER")=="ollama" else 55,

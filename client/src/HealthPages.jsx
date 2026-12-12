@@ -57,19 +57,19 @@ export function Biomarkers() {
 }
 
 function EpisodeReview({episode,digest,onSaved}) {
-  const {api}=useSession();const [title,setTitle]=useState(episode.title)
+  const {api,account}=useSession();const [title,setTitle]=useState(episode.title)
   const [ids,setIds]=useState(episode.records.map(r=>r.id));const [error,setError]=useState(null);const [busy,setBusy]=useState(false)
   async function save(e){e.preventDefault();setBusy(true);try{await api('/episodes',{method:'POST',body:{title,document_ids:ids,source_digest:digest}});onSaved()}catch(e){setError(e)}finally{setBusy(false)}}
   return <details className="panel section"><summary>AI-proposed group: {episode.title}</summary><p>Review the title and included reports. This association is a proposal, not a diagnosis.</p>
     <form onSubmit={save}><label>Group title<input value={title} maxLength={120} onChange={e=>setTitle(e.target.value)}/></label>
       {episode.records.map(r=><label key={r.id}><input type="checkbox" checked={ids.includes(r.id)} onChange={e=>setIds(e.target.checked?[...ids,r.id]:ids.filter(id=>id!==r.id))}/>{r.filename} ? {r.date}</label>)}
-      <ErrorMessage error={error}/><button className="button secondary" disabled={busy||ids.length<2}>{busy?'Saving?':'Keep this reviewed group'}</button></form>
+      <ErrorMessage error={error}/><button className="button secondary" disabled={account.demo||busy||ids.length<2}>{busy?'Saving?':'Keep this reviewed group'}</button></form>
   </details>
 }
 
 export function Timeline() {
   const data=useResource('/health-history')
-  const {api}=useSession();const [error,setError]=useState(null);const [busy,setBusy]=useState('')
+  const {api,account}=useSession();const [error,setError]=useState(null);const [busy,setBusy]=useState('')
   async function confirm(record,index) {
     setBusy(record.id+index);setError(null)
     try {await api('/followups',{method:'POST',body:{document_id:record.id,event_index:index}});data.reload()}
@@ -80,7 +80,7 @@ export function Timeline() {
     {!data.pending&&!data.data?.records.length&&<section className="panel section"><p>Your timeline begins when you upload reports.</p><Link to="/records">Upload records</Link></section>}
     {data.data?.episodes?.map(group=><section className="panel section" key={group.id}><h2>{group.status==='stale'?'Group needs another review':group.payload.title}</h2>
       {group.payload.records?.map(r=><p key={r.id}><EvidenceLink source={r}/></p>)}
-      <button className="button secondary" onClick={async()=>{try{await api('/episodes/'+group.id,{method:'PATCH'});data.reload()}catch(e){setError(e)}}}>Remove grouping</button></section>)}
+      <button className="button secondary" disabled={account.demo} onClick={async()=>{try{await api('/episodes/'+group.id,{method:'PATCH'});data.reload()}catch(e){setError(e)}}}>Remove grouping</button></section>)}
     {data.data?.insight?.status==='ready' && data.data.insight.payload.episodes?.map((episode,i)=><EpisodeReview key={data.data.insight.id+':'+i} episode={episode} digest={data.data.digest} onSaved={data.reload}/>)}
     {data.data?.records.map(record=>{
       const events=data.data.events.filter(e=>e.document_id===record.id)
@@ -89,7 +89,7 @@ export function Timeline() {
         <h2><EvidenceLink source={record}/></h2><p>{record.summary||'Open the report to see its available extraction.'}</p>
         {!!events.length&&<ul className="recorded-events">{events.map((event,i)=><li key={i}>
           <strong>{event.category} · </strong>{event.label}: {event.value}{event.uncertain&&<small>Uncertain transcription</small>}
-          {event.category==='followup'&&<button className="button secondary" disabled={!!busy} onClick={()=>confirm(record,i)}>Confirm recorded follow-up</button>}
+          {event.category==='followup'&&!account.demo&&<button className="button secondary" disabled={!!busy} onClick={()=>confirm(record,i)}>Confirm recorded follow-up</button>}
         </li>)}</ul>}
       </article>
     })}
@@ -103,7 +103,7 @@ export function HealthInsights({ data }) {
     const key=(event.label+' '+event.value).toLowerCase().replace(/\s+/g,' ').trim()
     if (!seenConditions.has(key)) {seenConditions.add(key);conditions.push(event)}
   }
-  const {api}=useSession();const [error,setError]=useState(null)
+  const {api,account}=useSession();const [error,setError]=useState(null)
   async function update(id,status){try{await api('/followups/'+id,{method:'PATCH',body:{status}});window.dispatchEvent(new Event('vitaai-health-refresh'))}catch(e){setError(e)}}
   return <div className="health-insights">
     <section className="panel section history-context"><p className="eyebrow">YOUR HEALTH CONTEXT</p><h2>Recorded history</h2>
@@ -115,19 +115,19 @@ export function HealthInsights({ data }) {
         <p>{data.insight?.status==='pending'||data.insight?.status==='processing'?'Preparing an update from your analyzed reports…':'An AI update will appear after new reports are analyzed. Your dated readings are available in Biomarkers.'}</p>}
     </section>
     <section className="panel section followup-panel"><p className="eyebrow">YOUR NEXT STEPS</p><h2>Follow-ups to keep track of</h2><ErrorMessage error={error}/>
-      {data.followups?.filter(f=>f.status==='confirmed').map(f=><div key={f.id}><p>{f.payload.text}</p><button className="button secondary" onClick={()=>update(f.id,'completed')}>Mark completed</button></div>)}
+      {data.followups?.filter(f=>f.status==='confirmed').map(f=><div key={f.id}><p>{f.payload.text}</p><button className="button secondary" disabled={account.demo} onClick={()=>update(f.id,'completed')}>Mark completed</button></div>)}
       {!data.followups?.some(f=>f.status==='confirmed')&&<p>Review clinician instructions in your Timeline and confirm the follow-ups you want to track.</p>}
     </section>
   </div>
 }
 
 export function VisitPreparation(){
-  const {api}=useSession();const data=useResource('/visit-briefs');const [questions,setQuestions]=useState('');const [busy,setBusy]=useState(false);const [error,setError]=useState(null)
+  const {api,account}=useSession();const data=useResource('/visit-briefs');const [questions,setQuestions]=useState('');const [busy,setBusy]=useState(false);const [error,setError]=useState(null)
   async function create(e){e.preventDefault();setBusy(true);setError(null);try{await api('/visit-briefs',{method:'POST',body:{questions}});data.reload()}catch(e){setError(e)}finally{setBusy(false)}}
   async function download(id){try{const blob=await api('/visit-briefs/'+id+'/pdf',{file:true});const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download='vitaai-visit-brief.pdf';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)}catch(e){setError(e)}}
   return <><PageHeading title="Visit preparation">Bring your history, recent changes and questions together for your doctor.</PageHeading>
-    <form className="panel section" onSubmit={create}><label>Questions you want to discuss<textarea maxLength={1500} value={questions} onChange={e=>setQuestions(e.target.value)} placeholder="What should I ask about my recent results?"/></label>
-      <p>Review the AI-assisted summary before sharing it. It is prepared from your records and is not a clinician-authored report.</p><button className="button primary" disabled={busy}>{busy?'Preparing brief…':'Prepare a visit brief'}</button></form>
+    {!account.demo && <form className="panel section" onSubmit={create}><label>Questions you want to discuss<textarea maxLength={1500} value={questions} onChange={e=>setQuestions(e.target.value)} placeholder="What should I ask about my recent results?"/></label>
+      <p>Review the AI-assisted summary before sharing it. It is prepared from your records and is not a clinician-authored report.</p><button className="button primary" disabled={busy}>{busy?'Preparing brief…':'Prepare a visit brief'}</button></form>}
     <ErrorMessage error={error||data.error}/>{data.pending&&<Loading/>}
     {data.data?.map(item=><section className="panel section" key={item.id}><h2>AI-assisted patient summary</h2>
       {item.status==='stale'?<p>Records have changed. Prepare a new brief to include the latest information.</p>:<>

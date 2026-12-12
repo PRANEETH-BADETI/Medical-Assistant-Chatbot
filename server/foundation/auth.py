@@ -196,8 +196,36 @@ def login(form: Annotated[OAuth2PasswordRequestForm, Depends()], request: Reques
 
 
 @router.get("/me")
-def me(account: CurrentAccount):
-    return {"id": account.id, "email": account.email}
+def me(account: CurrentAccount, request: Request):
+    if getattr(request.state, 'demo', False):
+        return {"id": "demo", "email": "Demo visitor", "demo": True}
+    return {"id": account.id, "email": account.email, "demo": False}
+
+
+@router.get('/demo')
+def demo_status(db: Database):
+    from .demo import sample_profile
+    return {"available": sample_profile(db) is not None}
+
+
+@router.post('/demo-session')
+def demo_login(request: Request, response: Response, db: Database):
+    from .demo import sample_profile, clean_demo_sessions, DEMO_SECONDS
+    check_browser_origin(request)
+    rate_limit(request, 'demo-login', 'public-demo', 30)
+    clean_demo_sessions(db)
+    profile = sample_profile(db)
+    if profile is None:
+        raise HTTPException(503, 'Demo is temporarily unavailable. Please try again later.')
+    # A fresh opaque session isolates chat while reusing the read-only reports.
+    secret = secrets.token_urlsafe(48)
+    db.add(BrowserSession(digest=hashlib.sha256(secret.encode()).hexdigest(),
+                          account_id=profile.account_id, demo_profile_id=profile.id))
+    db.commit()
+    response.set_cookie(SESSION_COOKIE, secret, httponly=True,
+                        secure=request.app.state.settings.allowed_origin.startswith('https://'),
+                        samesite='strict', max_age=DEMO_SECONDS, path='/')
+    return {'authenticated': True, 'demo': True}
 
 
 @router.post('/browser-session')

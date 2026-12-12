@@ -21,7 +21,6 @@ function Shell() {
   const { account, profiles, profileId, setProfileId } = useSession()
   const location = useLocation()
   const navigate = useNavigate()
-  const activeProfile = profiles.find(profile => profile.id === profileId)
   const runtime = useResource(account ? '/runtime' : null)
   const section = navigation.find(([path]) => path === '/' ? location.pathname === '/' : location.pathname.startsWith(path))?.[1] || 'Account'
   if (!account) return <Navigate to="/signin" state={{ from: location.pathname + location.search }} replace />
@@ -34,11 +33,13 @@ function Shell() {
       <Link className="account-link" to="/settings"><SettingsIcon size={17}/> Account & privacy</Link>
       <span className="demo-label"><ShieldCheck size={17} /> Educational demo</span>
     </aside>
-    <div className="workspace"><header className="workspace-bar"><span>My health <span aria-hidden="true">/</span> <strong>{section}</strong></span><div className="workspace-tools"><label className="profile-switch">Profile<select aria-label="Active patient profile" value={profileId} onChange={e => { setProfileId(e.target.value); navigate('/') }}>{profiles.map(p => <option key={p.id} value={p.id}>{p.display_name}</option>)}</select></label>{runtime.data?.provider && <span className="runtime-label"><i/>{runtime.data.provider==='ollama'?'Local AI':'Cloud AI'}</span>}<Link to="/settings" className="profile-link" aria-label="Account and privacy">{(account.email||'V').slice(0,1).toUpperCase()}</Link></div></header><main id="main" tabIndex={-1} className="content">{activeProfile?.data_source === 'mimic-iv-demo/2.2' && <p className="notice">Deidentified MIMIC-IV demo · Selected records from one real patient. Dates are shifted by the source; documents are reformatted extracts. <a href="https://physionet.org/content/mimic-iv-demo/2.2/" target="_blank" rel="noreferrer">Source & license</a></p>}{profileId ? <Outlet key={profileId} /> : <Loading>Loading profile…</Loading>}</main></div>
+    <div className="workspace"><header className="workspace-bar"><span>My health <span aria-hidden="true">/</span> <strong>{section}</strong></span><div className="workspace-tools"><label className="profile-switch">Profile<select aria-label="Active patient profile" value={profileId} onChange={e => { setProfileId(e.target.value); navigate('/') }}>{profiles.map(p => <option key={p.id} value={p.id}>{p.display_name}</option>)}</select></label>{runtime.data?.provider && <span className="runtime-label"><i/>{runtime.data.provider==='ollama'?'Local AI':['gemini','groq'].includes(runtime.data.provider)?'Cloud AI':'AI disabled'}</span>}<Link to="/settings" className="profile-link" aria-label="Account and privacy">{(account.email||'V').slice(0,1).toUpperCase()}</Link></div></header><main id="main" tabIndex={-1} className="content">{profileId ? <Outlet key={profileId} /> : <Loading>Loading profile…</Loading>}</main></div>
   </div>
 }
 
 function Dashboard() {
+  const { account, profiles, profileId } = useSession()
+  const activeProfile = profiles.find(profile => profile.id === profileId)
   const overview = useResource('/overview')
   const health = useResource('/health-history')
   useEffect(() => { const refresh=()=>health.reload(); const timer=setInterval(refresh,15000); window.addEventListener('vitaai-health-refresh',refresh); return()=>{clearInterval(timer);window.removeEventListener('vitaai-health-refresh',refresh)} }, [])
@@ -46,7 +47,8 @@ function Dashboard() {
   const conversations = useResource('/conversations?limit=3')
   return <>
     <p className="eyebrow page-kicker">THE BIGGER PICTURE</p>
-    <PageHeading title="Your health, over time." action={<Link className="button primary" to="/records#upload"><Upload size={16}/> Upload reports</Link>}>A clearer view of your reports, changes, and what to discuss next.</PageHeading>
+    <PageHeading title="Your health, over time." action={<Link className="button primary" to={account.demo ? "/records" : "/records#upload"}><Upload size={16}/> {account.demo ? "Explore reports" : "Upload reports"}</Link>}>A clearer view of your reports, changes, and what to discuss next.</PageHeading>
+    {activeProfile?.data_source === 'mimic-iv-demo/2.2' && <p className="dataset-note">Sample data: <a href="https://physionet.org/content/mimic-iv-demo/2.2/" target="_blank" rel="noreferrer">MIMIC-IV Demo v2.2 · PhysioNet</a>. Deidentified records from one patient; dates are shifted and reports are reformatted extracts. Educational use.</p>}
     {overview.data && <HealthMetrics data={overview.data}/>}
     {overview.pending && <Loading>Loading activity…</Loading>}
     <ErrorMessage error={overview.error} retry={overview.reload} />

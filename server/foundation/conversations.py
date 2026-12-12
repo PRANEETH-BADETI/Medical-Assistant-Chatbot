@@ -302,6 +302,9 @@ def messages(
 def add_message(
     conversation_id: UUID, payload: Question, request: Request, db: Database, account: CurrentAccount
 ):
+    if getattr(request.state, 'demo', False):
+        from .auth import rate_limit
+        rate_limit(request, 'demo-chat', db.info['demo_session_digest'], 3)
     conversation = require_conversation(db, account.id, conversation_id, lock=True)
     if request.app.state.settings.agent_enabled:
         return agent_exchange(conversation, conversation_id, payload, request, db, account)

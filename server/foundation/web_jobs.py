@@ -72,6 +72,8 @@ class WebJobRunner:
                 if monotonic() - last_cleanup >= 300:
                     with sessions() as db:
                         clean_orphans(db, storage)
+                        from .demo import clean_demo_sessions
+                        clean_demo_sessions(db)
                     last_cleanup = monotonic()
             except Exception as error:
                 logger.warning("Embedded job cycle interrupted (%s)", type(error).__name__)

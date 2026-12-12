@@ -32,6 +32,13 @@ export function SessionProvider({ children }) {
     setSession({ account })
   }
 
+  async function tryDemo() {
+    await request('/auth/demo-session', { method: 'POST' })
+    const account = await request('/auth/me')
+    setNotice('')
+    setSession({ account })
+  }
+
   useEffect(() => {
     if (!session?.account) { setProfiles([]); setProfileId(''); return }
     let active = true
@@ -61,7 +68,7 @@ export function SessionProvider({ children }) {
   }
 
   if (restoring) return <main><p role="status">Restoring your session…</p></main>
-  return <Session.Provider value={{ account: session?.account, notice, signIn, signOut, api, profiles, profileId, setProfileId, refreshProfiles }}>
+  return <Session.Provider value={{ account: session?.account, notice, signIn, tryDemo, signOut, api, profiles, profileId, setProfileId, refreshProfiles }}>
     {children}
   </Session.Provider>
 }
