@@ -1,3 +1,4 @@
+from time import time
 from uuid import UUID, uuid4
 
 from sqlalchemy import (
@@ -20,6 +21,13 @@ class Account(Base):
     active: Mapped[bool] = mapped_column(Boolean, default=True)
 
 
+class BrowserSession(Base):
+    __tablename__ = "vitaai_browser_sessions"
+    digest: Mapped[str] = mapped_column(String(64), primary_key=True)
+    account_id: Mapped[UUID] = mapped_column(ForeignKey("vitaai_accounts.id", ondelete="CASCADE"), index=True)
+    created_at: Mapped[int] = mapped_column(BigInteger, default=lambda: int(time()))
+
+
 class SignupChallenge(Base):
     __tablename__ = "vitaai_signup_challenges"
 
@@ -36,8 +44,12 @@ class PatientProfile(Base):
 
     id: Mapped[UUID] = mapped_column(Uuid, primary_key=True, default=uuid4)
     account_id: Mapped[UUID] = mapped_column(
-        ForeignKey("vitaai_accounts.id", ondelete="CASCADE"), unique=True
+        ForeignKey("vitaai_accounts.id", ondelete="CASCADE"), index=True
     )
+    display_name: Mapped[str] = mapped_column(String(80), default="My health")
+    data_source: Mapped[str | None] = mapped_column(String(80))
+    created_at: Mapped[int] = mapped_column(BigInteger, default=lambda: int(time()))
+    archived_at: Mapped[int | None] = mapped_column(BigInteger)
 
 
 class Document(Base):
@@ -60,6 +72,8 @@ class Document(Base):
     media_type: Mapped[str | None] = mapped_column(String(32))
     kind: Mapped[str | None] = mapped_column(String(24))
     report_date: Mapped[str | None] = mapped_column(String(40))
+    uploaded_at: Mapped[int | None] = mapped_column(BigInteger, default=lambda: int(time()))
+    analysis: Mapped[dict | None] = mapped_column(JSON)
     deleted_at: Mapped[int | None] = mapped_column(BigInteger)
 
 
@@ -111,3 +125,24 @@ class LabResult(Base):
     correction: Mapped[dict | None] = mapped_column(JSON(none_as_null=True))
     uncertain: Mapped[bool] = mapped_column(Boolean)
     version: Mapped[int] = mapped_column(Integer, default=1, server_default="1")
+
+
+class PatientArtifact(Base):
+    """Versioned derived content; pending insights also form a durable work queue."""
+    __tablename__ = "vitaai_patient_artifacts"
+    id: Mapped[UUID] = mapped_column(Uuid, primary_key=True, default=uuid4)
+    account_id: Mapped[UUID] = mapped_column(ForeignKey("vitaai_accounts.id", ondelete="CASCADE"), index=True)
+    patient_id: Mapped[UUID | None] = mapped_column(ForeignKey("vitaai_patient_profiles.id", ondelete="CASCADE"), index=True)
+    kind: Mapped[str] = mapped_column(String(20))
+    status: Mapped[str] = mapped_column(String(20), default="pending")
+    payload: Mapped[dict] = mapped_column(JSON, default=dict)
+    source_digest: Mapped[str | None] = mapped_column(String(64))
+    created_at: Mapped[int] = mapped_column(BigInteger, default=lambda: int(time()))
+
+
+class AIBudget(Base):
+    __tablename__ = "vitaai_ai_budgets"
+    id: Mapped[str] = mapped_column(String(100),primary_key=True)
+    limit_micro: Mapped[int] = mapped_column(BigInteger)
+    reserved_micro: Mapped[int] = mapped_column(BigInteger,default=0)
+    calls: Mapped[int] = mapped_column(Integer,default=0)

@@ -9,3 +9,7 @@ python-multipart==0.0.34
 redis==8.2.0
 sqlalchemy==2.1.9
 uvicorn==0.55.0
+
+langgraph==1.2.25
+reportlab==4.4.9
+packaging==26.3

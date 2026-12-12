@@ -181,6 +181,17 @@ def test_second_account_cannot_list_read_download_or_track_first_accounts_docume
 
     assert len(api.get("/documents", headers=owner).json()) == 1
     assert api.get("/documents", headers=visitor).json() == []
+    created = api.post("/conversations", headers=owner)
+    assert created.status_code == 201
+    assert api.get("/overview").status_code == 401
+    overview = api.get("/overview", headers=owner)
+    assert {field: overview.json()[field] for field in ("reports", "processing", "conversations")} == {
+        "reports": 1, "processing": 1, "conversations": 1,
+    }
+    assert "no-store" in overview.headers["cache-control"]
+    other = api.get("/overview", headers=visitor).json()
+    assert all(other[field] == 0 for field in ("reports", "processing", "conversations", "results", "above", "below"))
+    assert other["findings"] == [] and other["latest_summary"] is None
     paths = (
         f"/documents/{document_id}",
         f"/documents/{document_id}/download",
@@ -219,3 +230,61 @@ def test_storage_rejects_collisions_and_cleans_up_failed_copy(tmp_path):
     with pytest.raises(OSError):
         storage.save(uuid4(), InterruptedCopy())
     assert list(Path(tmp_path).iterdir()) == [storage.path(first)]
+
+
+
+def test_browser_session_persists_without_token_expiry_and_logout_revokes_it(client):
+    from server.foundation.models import BrowserSession
+    import hashlib
+    api,codes=client
+    signup(api,codes,FIRST_EMAIL)
+    origin={'Origin':'http://localhost:5173'}
+    response=api.post('/auth/browser-session',headers=origin,data={'username':FIRST_EMAIL,'password':TEST_PASSWORD})
+    assert response.status_code==200 and 'access_token' not in response.json()
+    cookie=api.cookies.get('vitaai_session')
+    assert 'HttpOnly' in response.headers['set-cookie'] and 'SameSite=strict' in response.headers['set-cookie']
+    with api.app.state.sessions.begin() as db:
+        session=db.get(BrowserSession,hashlib.sha256(cookie.encode()).hexdigest())
+        assert session and session.digest!=cookie
+        session.created_at=1  # No age-based expiry in browser-session authentication.
+    assert api.get('/auth/me').json()['email']==FIRST_EMAIL
+    assert api.post('/auth/logout',headers=origin).status_code==204
+    api.cookies.set('vitaai_session',cookie)
+    assert api.get('/auth/me').status_code==401
+
+
+def test_cookie_auth_requires_exact_origin_for_mutations_and_denies_disabled_accounts(client):
+    from server.foundation.models import Account
+    api,codes=client
+    signup(api,codes,FIRST_EMAIL)
+    body={'username':FIRST_EMAIL,'password':TEST_PASSWORD}
+    assert api.post('/auth/browser-session',data=body).status_code==403
+    assert api.post('/auth/browser-session',headers={'Origin':'https://evil.example'},data=body).status_code==403
+    origin={'Origin':'http://localhost:5173'}
+    assert api.post('/auth/browser-session',headers=origin,data=body).status_code==200
+    assert api.post('/conversations',json={}).status_code==403
+    assert api.post('/conversations',headers={'Origin':'https://evil.example'},json={}).status_code==403
+    assert api.post('/conversations',headers=origin,json={}).status_code==201
+    assert api.post('/auth/logout').status_code==403
+    with api.app.state.sessions.begin() as db:
+        db.scalar(select(Account).where(Account.email==FIRST_EMAIL)).active=False
+    assert api.get('/auth/me').status_code==401
+    assert api.post('/auth/logout',headers=origin).status_code==204
+
+
+def test_browser_relogin_rotates_session_and_https_cookie_is_secure(client):
+    from dataclasses import replace
+    from server.foundation.models import BrowserSession
+    api,codes=client
+    signup(api,codes,FIRST_EMAIL)
+    api.app.state.settings=replace(api.app.state.settings,allowed_origin='https://vitaai.example')
+    api.base_url='https://testserver'
+    origin={'Origin':'https://vitaai.example'}
+    body={'username':FIRST_EMAIL,'password':TEST_PASSWORD}
+    first=api.post('/auth/browser-session',headers=origin,data=body)
+    assert first.status_code==200 and '; Secure' in first.headers['set-cookie']
+    old=api.cookies.get('vitaai_session')
+    assert api.get('/auth/me').status_code==200
+    assert api.post('/auth/browser-session',headers=origin,data=body).status_code==200
+    assert old!=api.cookies.get('vitaai_session')
+    with api.app.state.sessions() as db: assert len(db.scalars(select(BrowserSession)).all())==1

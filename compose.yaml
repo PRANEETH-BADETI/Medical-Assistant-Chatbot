@@ -3,10 +3,39 @@ name: vitaai
 x-backend: &backend
   build: .
 
+x-ai-env: &ai-env
+  AI_SPENDING_CAP_ENABLED: ${AI_SPENDING_CAP_ENABLED:-1}
+  AI_TEST_BUDGET_USD: ${AI_TEST_BUDGET_USD:-}
+  AI_TEST_BUDGET_ID: ${AI_TEST_BUDGET_ID:-approved-synthetic-v3}
+  AI_TEST_MAX_CALLS: ${AI_TEST_MAX_CALLS:-96}
+  AI_AGENT_ENABLED: ${AI_AGENT_ENABLED:-1}
+  AI_PROVIDER: ${AI_PROVIDER:-extractive}
+  OLLAMA_CHAT_MODEL: ${OLLAMA_CHAT_MODEL:-gemma3:4b}
+  OLLAMA_DOCUMENT_MODEL: ${OLLAMA_DOCUMENT_MODEL:-gemma3:4b}
+  OLLAMA_MODEL_REVISION: ${OLLAMA_MODEL_REVISION:-}
+  GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+  GEMINI_CHAT_MODEL: ${GEMINI_CHAT_MODEL:-}
+  GEMINI_PLANNER_MODEL: ${GEMINI_PLANNER_MODEL:-}
+  GEMINI_SUMMARY_MODEL: ${GEMINI_SUMMARY_MODEL:-}
+  GEMINI_DOCUMENT_MODEL: ${GEMINI_DOCUMENT_MODEL:-}
+  GEMINI_SYNTHETIC_STAGING: ${GEMINI_SYNTHETIC_STAGING:-0}
+  AI_SYNTHETIC_STAGING: ${AI_SYNTHETIC_STAGING:-0}
+  GROQ_API_KEY: ${GROQ_API_KEY:-}
+  GROQ_CHAT_MODEL: ${GROQ_CHAT_MODEL:-openai/gpt-oss-20b}
+  GROQ_DOCUMENT_MODEL: ${GROQ_DOCUMENT_MODEL:-qwen/qwen3.8-27b}
+  RAG_MODEL_URL: ${RAG_MODEL_URL:-http://host.docker.internal:11434}
+  EMBEDDING_PROVIDER: ${EMBEDDING_PROVIDER:-local}
+  SEMANTIC_MODEL: ${SEMANTIC_MODEL:-}
+  SEMANTIC_MODEL_REVISION: ${SEMANTIC_MODEL_REVISION:-}
+
 x-runtime-env: &runtime-env
   DATABASE_URL: postgresql+psycopg2://vitaai:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}@db:5432/vitaai
   REDIS_URL: redis://redis:6379/0
   STORAGE_ROOT: /var/lib/vitaai
+  STORAGE_BACKEND: ${STORAGE_BACKEND:-local}
+  SUPABASE_URL: ${SUPABASE_URL:-}
+  SUPABASE_STORAGE_BUCKET: ${SUPABASE_STORAGE_BUCKET:-}
+  SUPABASE_STORAGE_KEY: ${SUPABASE_STORAGE_KEY:-}
 
 services:
   db:
@@ -46,12 +75,15 @@ services:
   api:
     <<: *backend
     environment:
-      <<: *runtime-env
+      <<: [*runtime-env, *ai-env]
       SECRET_KEY: ${SECRET_KEY:?Set SECRET_KEY in .env}
       CLIENT_ORIGIN: ${CLIENT_ORIGIN:-http://localhost:5173}
       SMTP_HOST: mailpit
       SMTP_PORT: "1025"
-      RAG_MODEL_URL: ${RAG_MODEL_URL:-http://host.docker.internal:11434}
+      EMAIL_PROVIDER: ${EMAIL_PROVIDER:-mailpit}
+      BREVO_API_KEY: ${BREVO_API_KEY:-}
+      BREVO_FROM_EMAIL: ${BREVO_FROM_EMAIL:-}
+      BREVO_SANDBOX: ${BREVO_SANDBOX:-0}
       RAG_ANSWER_MODEL: ${RAG_ANSWER_MODEL:-}
       RAG_EMBEDDING_MODEL: ${RAG_EMBEDDING_MODEL:-}
     volumes:
@@ -67,11 +99,12 @@ services:
       - "127.0.0.1:${VITAAI_API_PORT:-8000}:8000"
   worker:
     <<: *backend
-    environment: *runtime-env
+    environment:
+      <<: [*runtime-env, *ai-env]
     volumes:
       - originals:/var/lib/vitaai
     mem_limit: 1536m
-    command: ["python", "-m", "celery", "-A", "server.celery_app:celery", "worker", "--concurrency=2", "--loglevel=INFO"]
+    command: ["python", "-m", "celery", "-A", "server.celery_app:celery", "worker", "--concurrency=${VITAAI_WORKER_CONCURRENCY:-2}", "--loglevel=INFO"]
     depends_on:
       migrate:
         condition: service_completed_successfully

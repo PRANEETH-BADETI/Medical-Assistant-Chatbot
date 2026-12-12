@@ -21,6 +21,35 @@ def upload(api, token, data=None, filename="synthetic.pdf", media="application/p
     )
 
 
+def test_retry_analysis_replaces_pages_without_creating_another_report(client):
+    api, codes = client
+    owner = signup(api, codes, FIRST_EMAIL)
+    other = signup(api, codes, SECOND_EMAIL)
+    receipt = upload(api, owner).json()
+    document_id = receipt["document"]["id"]
+    job_id = receipt["job"]["id"]
+    sessions = api.app.state.sessions
+    storage = api.app.state.storage
+    job = f"/jobs/{job_id}"
+    path = f"/documents/{document_id}/extraction"
+
+    def parser_only(*args):
+        return Extraction("unknown", None, [Page(1, "Synthetic fallback", "native", True)], [], True,
+                          {"status": "partially_analyzed", "retryable": True})
+
+    processing.process_job(sessions, storage, UUID(job_id), analyze=parser_only)
+    assert api.get(path, headers=owner).json()["can_retry_analysis"] is True
+    assert api.post(f"{job}/retry", headers=other).status_code == 404
+    assert api.post(f"{job}/retry", headers=owner).json()["status"] == "queued"
+    processing.process_job(sessions, storage, UUID(job_id))
+    result = api.get(path, headers=owner).json()
+    assert result["document"]["id"] == document_id
+    assert result["can_retry_analysis"] is False
+    assert len(result["pages"]) == 1 and "Laboratory" in result["pages"][0]["text"]
+    assert result["results"][0]["extracted"]["value"] == "01.20"
+    assert api.post(f"{job}/retry", headers=owner).status_code == 409
+
+
 @pytest.mark.parametrize(
     ("value", "reference", "expected"),
     [
@@ -74,7 +103,8 @@ def test_day_one_document_survives_the_document_migration(database):
         connection.execute(Account.__table__.insert().values(
             id=account_id, email=FIRST_EMAIL, password_hash="synthetic", active=True
         ))
-        connection.execute(PatientProfile.__table__.insert().values(id=patient_id, account_id=account_id))
+        connection.execute(text('INSERT INTO vitaai_patient_profiles (id, account_id) VALUES (:id, :account)'),
+                           {'id':patient_id.hex, 'account':account_id.hex})
         connection.execute(text(
             "INSERT INTO vitaai_documents (id, patient_id, filename, status) "
             "VALUES (:id, :patient, 'existing.pdf', 'ready')"
@@ -117,6 +147,29 @@ def test_upload_size_signature_name_and_auth(client, monkeypatch):
     )
     assert chunked.status_code == 413
     assert api.get("/documents", headers=owner).json() == []
+
+
+def test_search_and_recency_only_include_owned_reports(client, monkeypatch):
+    api, codes = client
+    owner = signup(api, codes, FIRST_EMAIL)
+    other = signup(api, codes, SECOND_EMAIL)
+    clock = iter([1000, 2000, 3000])
+    monkeypatch.setattr("server.foundation.models.time", lambda: next(clock))
+    older = upload(api, owner, filename="Older.pdf").json()["document"]
+    newer = upload(api, owner, filename="New_Report.pdf", data=report_pdf() + b"\n").json()
+    upload(api, other, filename="New_Report.pdf")
+
+    def reports(**params):
+        return api.get("/documents", headers=owner, params=params).json()
+
+    assert [item["uploaded_at"] for item in reports()] == [2000, 1000]
+    assert reports(q="NEW_") == [newer["document"]]
+    assert reports(q="%") == []
+    assert reports(status="ready") == []
+    assert reports(limit=1, offset=1) == [older]
+    path = f"/documents/{newer['document']['id']}"
+    assert api.get(path, headers=owner).json()["job"] == newer["job"]
+    assert api.get(path, headers=other).status_code == 404
 
 
 @pytest.mark.skipif(
