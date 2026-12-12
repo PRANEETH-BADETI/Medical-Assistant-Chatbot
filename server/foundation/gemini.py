@@ -49,12 +49,14 @@ class Gemini:
             schema["required"] = list(dict.fromkeys([*schema.get("required", []), "episodes"]))
         if "events" in shape.model_fields:
             schema["required"] = list(dict.fromkeys([*schema.get("required", []), "events"]))
+        if "history_items" in shape.model_fields:
+            schema["required"] = list(dict.fromkeys([*schema.get("required", []), "history_items"]))
         payload = {
             "systemInstruction": {"parts": [{"text": instruction}]},
             "contents": [{"parts": parts}],
             "generationConfig": {
                 "temperature": 0.2,
-                "maxOutputTokens": 768 if shape.__name__ == 'Decision' else 512 if shape.__name__ == 'CitationLinks' else 256 if shape.__name__ == 'SocialReply' else 2048 if shape.__name__ in ('AgentAnswer','Insight') else 4096,
+                "maxOutputTokens": 768 if shape.__name__ == 'Decision' else 512 if shape.__name__ == 'CitationLinks' else 256 if shape.__name__ == 'SocialReply' else 2048 if shape.__name__ == 'AgentAnswer' else 4096,
                 "responseMimeType": "application/json",
                 "responseJsonSchema": schema,
             },

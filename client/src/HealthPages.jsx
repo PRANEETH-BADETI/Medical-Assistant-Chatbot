@@ -84,11 +84,18 @@ export function Timeline() {
     {data.data?.insight?.status==='ready' && data.data.insight.payload.episodes?.map((episode,i)=><EpisodeReview key={data.data.insight.id+':'+i} episode={episode} digest={data.data.digest} onSaved={data.reload}/>)}
     {data.data?.records.map(record=>{
       const events=data.data.events.filter(e=>e.document_id===record.id)
+      const explanations = data.data.insight?.status === 'ready' ? data.data.insight.payload.history_items || [] : []
+      const seen = new Set()
+      const displayed = events.map(event => ({event, card: event.category === 'condition' ? explanations.find(card =>
+        card.events.some(source => source.label === event.label && source.value === event.value)) : null}))
+        .filter(({card}) => { if (!card) return true; if (seen.has(card.title)) return false; seen.add(card.title); return true })
       return <article className="panel section timeline-entry" key={record.id}>
         <p className="eyebrow">{record.date||'Report date unavailable'} · {record.kind?.replaceAll('_',' ')||'Medical record'}</p>
         <h2><EvidenceLink source={record}/></h2><p>{record.summary||'Open the report to see its available extraction.'}</p>
-        {!!events.length&&<ul className="recorded-events">{events.map((event,i)=><li key={i}>
-          <strong>{event.category} · </strong>{event.label}: {event.value}{event.uncertain&&<small>Uncertain transcription</small>}
+        {!!events.length&&<ul className="recorded-events">{displayed.map(({event,card},i)=><li key={i}>
+          {card ? <><strong>{card.title}</strong><p>{card.explanation}</p><details><summary>Original wording</summary>
+            {events.filter(e=>card.events.some(source=>source.label===e.label&&source.value===e.value)).map((e,j)=><p key={j}>{e.label}: {e.value}{e.uncertain && ' · Uncertain transcription'}</p>)}
+          </details></> : <><strong>{event.category} · </strong>{event.label}: {event.value}{event.uncertain&&<small>Uncertain transcription</small>}</>}
           {event.category==='followup'&&!account.demo&&<button className="button secondary" disabled={!!busy} onClick={()=>confirm(record,i)}>Confirm recorded follow-up</button>}
         </li>)}</ul>}
       </article>
@@ -98,20 +105,34 @@ export function Timeline() {
 
 export function HealthInsights({ data }) {
   const payload=data.insight?.status==='ready'?data.insight.payload:null
-  const conditions=[];const seenConditions=new Set()
-  for (const event of data.events.filter(e=>e.category==='condition')) {
-    const key=(event.label+' '+event.value).toLowerCase().replace(/\s+/g,' ').trim()
-    if (!seenConditions.has(key)) {seenConditions.add(key);conditions.push(event)}
-  }
+  const [historyOrder, setHistoryOrder] = useState('priority')
+  const cards = [...(payload?.history_items?.length ? payload.history_items : data.recorded_history || [])]
+    .sort((a,b) => (historyOrder === 'priority' ? (b.priority || 0) - (a.priority || 0) : 0)
+      || (b.date || '').localeCompare(a.date || '') || a.title.localeCompare(b.title))
   const {api,account}=useSession();const [error,setError]=useState(null)
   async function update(id,status){try{await api('/followups/'+id,{method:'PATCH',body:{status}});window.dispatchEvent(new Event('vitaai-health-refresh'))}catch(e){setError(e)}}
   return <div className="health-insights">
     <section className="panel section history-context"><p className="eyebrow">YOUR HEALTH CONTEXT</p><h2>Recorded history</h2>
-      <p>Mentions in your reports, with their dates. Some may describe past history.</p>
-      {conditions.length?<ul>{conditions.map((e,i)=><li key={i}>{e.label}: {e.value} <EvidenceLink source={e}/></li>)}</ul>:<p>No conditions have been explicitly recorded in the analyzed reports yet.</p>}
+      <p>Conditions mentioned in your reports, explained in everyday words. A dated mention may describe past history.</p>
+      {cards.length ? <>
+        <label className="history-order">Show<select value={historyOrder} onChange={e=>setHistoryOrder(e.target.value)} aria-label="History order">
+          <option value="priority">Recorded priority, then recent</option><option value="recent">Newest mention first</option>
+        </select></label>
+        <p className="history-order-note">Priority reflects wording in the report, not a new urgency assessment.</p>
+        <div className="history-scroll" role="region" aria-label="Recorded medical history" tabIndex={0}>
+          <ul className="history-cards">{cards.map((card,i)=><li key={card.title+':'+i} className="history-card">
+            <div className="history-card-meta"><span className={card.priority ? 'history-priority' : ''}>{card.priority_label}</span><time>{card.date || 'Date not recorded'}</time></div>
+            <h3>{card.title}</h3>{card.explanation && <p>{card.explanation}</p>}
+            <details><summary>Original wording & sources</summary>{card.events.map((event,j)=><div className="history-source" key={j}>
+              <p>{event.label}{event.value && ` · ${event.value}`}{event.uncertain && ' · Uncertain extraction'}</p><EvidenceLink source={event}/>
+            </div>)}</details>
+          </li>)}</ul>
+        </div>
+      </> : <p>No conditions have been explicitly recorded in the analyzed reports yet.</p>}
+
     </section>
     <section className="panel section insight-feature"><p className="eyebrow"><span className="insight-dot"/> FROM YOUR RECORDS</p><h2>What your recent reports tell us</h2><small>AI-assisted update{data.records.find(r=>r.date)?.date ? ` | Reports through ${data.records.find(r=>r.date).date}` : ''}</small>
-      {payload?<><p className="insight-summary">{payload.summary}</p><details><summary>See the changes behind this update</summary><ul className="insight-changes">{payload.changes?.map((text,i)=><li key={i}>{text}</li>)}</ul></details><details><summary>Supporting reports</summary>{payload.sources?.map(s=><p key={s.id}><EvidenceLink source={s}/></p>)}</details></>:
+      {payload?<><div className="insight-summary">{payload.summary.split(/\n\s*\n/).filter(Boolean).map((text,i)=><p key={i}>{text}</p>)}</div><details><summary>See the changes behind this update</summary><ul className="insight-changes">{payload.changes?.map((text,i)=><li key={i}>{text}</li>)}</ul></details><details><summary>Supporting reports</summary>{payload.sources?.map(s=><p key={s.id}><EvidenceLink source={s}/></p>)}</details></>:
         <p>{data.insight?.status==='pending'||data.insight?.status==='processing'?'Preparing an update from your analyzed reports…':'An AI update will appear after new reports are analyzed. Your dated readings are available in Biomarkers.'}</p>}
     </section>
     <section className="panel section followup-panel"><p className="eyebrow">YOUR NEXT STEPS</p><h2>Follow-ups to keep track of</h2><ErrorMessage error={error}/>
