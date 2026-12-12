@@ -41,7 +41,7 @@ const fileTypes = [
 ]
 
 export function Records() {
-  const { api } = useSession()
+  const { api, account } = useSession()
   const [params, setParams] = useSearchParams()
   const [error, setError] = useState(null)
   const [uploading, setUploading] = useState(false)
@@ -220,11 +220,10 @@ export function Records() {
 
   return <>
     <PageHeading title="My records">
-      Upload medical reports, track processing, and review
-      extracted results.
+      {account.demo ? 'Explore the sample reports and their extracted results.' : 'Upload medical reports, track processing, and review extracted results.'}
     </PageHeading>
 
-    <section className="panel section" id="upload">
+    {!account.demo && <section className="panel section" id="upload">
       <h2>
         <Upload size={20} /> Upload reports
       </h2>
@@ -416,7 +415,7 @@ export function Records() {
           )}
         </div>
       )}
-    </section>
+    </section>}
 
     <section className="panel section">
       <div className="section-head">
@@ -520,7 +519,7 @@ export function Records() {
 }
 
 function useDocument(id) {
-  const { api } = useSession()
+  const { api, account } = useSession()
   const [state, setState] = useState({})
   const [revision, setRevision] = useState(0)
 
@@ -572,7 +571,7 @@ function Original({ document, page }) {
   const [open, setOpen] = useState(false)
   const [error, setError] = useState(null)
   const [url, setUrl] = useState(null)
-  const { api } = useSession()
+  const { api, account } = useSession()
 
   const path = '/documents/' + document.id + '/download'
   const canPreview = fileTypes.includes(document.media_type)
@@ -680,7 +679,7 @@ function Original({ document, page }) {
 }
 
 function Result({ row, documentId, update, reload }) {
-  const { api } = useSession()
+  const { api, account } = useSession()
   const [edit, setEdit] = useState(false)
   const [error, setError] = useState(null)
   const [busy, setBusy] = useState(false)
@@ -770,7 +769,7 @@ function Result({ row, documentId, update, reload }) {
       </p>
     )}
 
-    {edit ? (
+    {!account.demo && (edit ? (
       <form className="stack" onSubmit={save}>
         <div className="field-grid">
           {Object.entries({
@@ -835,7 +834,7 @@ function Result({ row, documentId, update, reload }) {
       >
         Edit extracted value
       </button>
-    )}
+    ))}
   </li>
 }
 
@@ -845,7 +844,7 @@ export function ReportRoute() {
 }
 
 function Report({ id }) {
-  const { api } = useSession()
+  const { api, account } = useSession()
   const navigate = useNavigate()
   const [params] = useSearchParams()
 
@@ -937,13 +936,13 @@ function Report({ id }) {
           </Link>
         )}
 
-        <button
+        {!account.demo && <button
           className="button secondary danger"
           aria-expanded={confirm}
           onClick={() => setConfirm(!confirm)}
         >
           <Trash2 size={16} /> Delete report
-        </button>
+        </button>}
       </div>
 
       <ErrorMessage error={error} />
@@ -984,7 +983,7 @@ function Report({ id }) {
               : 'VitaAI could not process this report.'}
           </p>
 
-          {record.job && (
+          {record.job && !account.demo && (
             <button
               className="button secondary"
               disabled={busy}
@@ -1033,7 +1032,7 @@ function Report({ id }) {
             )}
 
             {record.job &&
-              extraction.data.can_retry_analysis && (
+              extraction.data.can_retry_analysis && !account.demo && (
               <button
                 className="button secondary"
                 disabled={busy}

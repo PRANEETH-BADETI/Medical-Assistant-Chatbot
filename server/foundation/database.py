@@ -5,6 +5,9 @@ from sqlalchemy import create_engine, event
 
 
 def create_database_engine(url, **options):
+    # Background tools must enforce db.info['patient_id'] just like the API.
+    # Register this invariant even when callers do not import server.main.
+    from . import profiles  # noqa: F401
     engine = create_engine(url, **options)
     schema = os.getenv("VITAAI_DB_SCHEMA")
     if not schema:

@@ -49,7 +49,7 @@ See [Render Free](https://render.com/docs/free).
 | `BREVO_API_KEY` | Existing Brevo server API key |
 | `BREVO_FROM_EMAIL` | Existing verified sender address |
 
-The current database must already be migrated through `0012`. This image does
+The current database must already be migrated through `0013`. This image does
 not migrate on startup and does not contain the migration credential. Future
 schema changes need a controlled migration step before deploying dependent code.
 Do not give the web service `MIGRATION_DATABASE_URL` or the database-owner password.
@@ -118,3 +118,31 @@ remain enforced. An interrupted model call may still have provider billing.
   The application spending cap remains disabled per the owner's instruction.
 
 No public deployment or live mail/model test is implied by a local build passing.
+
+## Public Try demo access
+
+The sign-in page offers **Try demo**, without email/password or registration.
+It opens the one trusted profile marked `mimic-iv-demo/2.2` containing analyzed
+documents. Only trusted import/setup code sets that provenance marker; regular
+profile editing cannot set it. If no eligible profile exists or multiple profiles
+match, demo entry fails closed. No account password is embedded in the frontend
+or required as an additional Render environment variable.
+
+Visitors can explore reports, results, trends, timeline and saved summaries, and
+ask the existing assistant about the sample records. Each browser receives an
+opaque session and isolated conversation history. The source account's other
+profiles, identity and private conversations are inaccessible. Report/profile
+mutations and health-artifact writes are rejected server-side. Ordinary uploads
+and report edits are also blocked for the source account within this marked
+sample profile, so it cannot accidentally publish a new private upload. Visitors may
+delete their own demo chats. Demo chats are removed on logout and expired demo
+sessions are pruned by the runner after 24 hours. Regular account sessions retain
+their existing behavior. Demo chat requests have a three-per-minute visitor rate
+limit; this does not re-enable the owner's removed AI spending cap.
+
+A small Overview-only source note links to MIMIC-IV Demo v2.2 on PhysioNet and
+explains deidentification, shifted dates and reformatted reports. It is not shown
+as a banner on every page. Migration `0013_demo_sessions` must precede deployment
+of this feature; it adds nullable session/profile and chat/session links without
+changing existing reports. The developer's local checks do not establish a live
+hosted Gemini answer-quality result.

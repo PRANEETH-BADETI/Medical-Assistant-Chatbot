@@ -197,3 +197,34 @@ Final allowance-message/stage/budget regressions: 21 passed, one dependency warn
 - A real browser-submitted HbA1c question generated a fresh Gemini reply with the three correct dated readings and three report citations. The trend disclosure/table and citation-to-report navigation were personally checked. This was not a retained-answer replay. General explanatory advice was labeled as lacking retrieved references in that answer; broad medical reasoning and universal reference coverage remain unvalidated.
 - One generated overview had an unsupported anemia-severity phrase. A source check now replaces an unrecorded anemia-severity assessment with its validated generated changes, with regression coverage. The stored overview was revalidated against an unchanged source digest using its retained result, without another paid call. This narrow check is not a complete clinical-claim verifier.
 - The owner explicitly approved transmitting only the selected 13 deidentified MIMIC records to Google for analysis, embeddings and demo chat after automatic review initially blocked that transmission. The original ledger was extended to a **$1.50 cumulative ceiling**, preserving prior calls/reservations; call ceiling 512 covers embedding batches. Final observed ledger: **221 calls / $1.487304 maximum-cost reservations**, not actual billed spend. Paid tests stopped. Remaining reservations cannot fund a normal full Flash answer; additional live use needs a separately authorized allowance. Saved results, summaries and trends remain readable. Budget configuration is required for paid generation/embeddings and should remain enabled after deployment.
+
+
+## Patient-facing overview and history readability
+
+Task prompts now request connected patient-friendly prose and explain abbreviations.
+Overview generation returns source-linked history explanations alongside the summary;
+original event wording is retained. Deduplication keeps the latest recorded mention.
+The scrollable Overview panel supports recorded-priority/recency and newest-first
+ordering. Priority uses explicit urgency/advanced-stage wording from the source,
+not a new clinical urgency assessment. Timeline reuses these explanations.
+
+The summary validator removes an unsupported severity sentence while retaining
+valid surrounding generated prose. Numeric/source checks remain active. Standalone
+database tools now register profile filtering through the shared engine factory;
+a subprocess regression checks isolation without importing the API entrypoint.
+
+Final regression: 125 passed, one dependency warning, 90.28 seconds. Frontend build
+passed (330.64 kB JavaScript, 102.85 kB gzip); API/worker/scheduler images and the Render
+image built successfully. Manual checks on the actual local app covered paragraph
+summary rendering, six generated history cards, sorting, scrolling, original-wording
+expansion and plain-language Timeline entries. These are engineering/readability
+checks, not clinical validation or a broad model-quality benchmark.
+
+The authorized demo overview/history was refreshed once from its verified selected
+profile and refined with one small wording-only model pass. An initial draft was
+rejected before persistence; a standalone-tool profile-filter registration issue
+was corrected before the successful refresh. Subsequent validation reused saved
+model drafts rather than calling providers again. Existing report extraction and
+embeddings were retained. Chat/document prompts changed for future requests, but
+all saved report analyses were not regenerated and no fresh live chat benchmark
+is claimed. No new database migration or dependencies were required.

@@ -26,6 +26,9 @@ class BrowserSession(Base):
     digest: Mapped[str] = mapped_column(String(64), primary_key=True)
     account_id: Mapped[UUID] = mapped_column(ForeignKey("vitaai_accounts.id", ondelete="CASCADE"), index=True)
     created_at: Mapped[int] = mapped_column(BigInteger, default=lambda: int(time()))
+    demo_profile_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey("vitaai_patient_profiles.id", ondelete="CASCADE")
+    )
 
 
 class SignupChallenge(Base):

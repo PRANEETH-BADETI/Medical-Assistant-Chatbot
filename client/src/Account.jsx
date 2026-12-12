@@ -6,7 +6,7 @@ import { useSession } from './session'
 import { Brand, ErrorMessage, PageHeading } from './ui'
 
 export function AccountAccess() {
-  const { account, notice, signIn } = useSession()
+  const { account, notice, signIn, tryDemo } = useSession()
   const { state } = useLocation()
   const [mode, setMode] = useState('login')
   const [email, setEmail] = useState('')
@@ -14,7 +14,7 @@ export function AccountAccess() {
   const [noticeText, setNoticeText] = useState(notice)
   const [error, setError] = useState(null)
   const [busy, setBusy] = useState(false)
-  if (account) return <Navigate to={state?.from || '/'} replace />
+  if (account) return <Navigate to={account.demo ? '/' : state?.from || '/'} replace />
 
   const title = { login: 'Sign in', register: 'Create your account', verify: 'Verify your email' }[mode]
 
@@ -77,6 +77,13 @@ export function AccountAccess() {
             autoComplete="new-password" maxLength={256} minLength={12} required /></label>}
           <button className="button primary" disabled={busy}>{busy ? 'Please wait…' : title} <ArrowRight size={17} /></button>
         </form>
+        {mode === 'login' && <div className="demo-entry">
+          <button type="button" className="button secondary" disabled={busy} onClick={async () => {
+            setBusy(true); setError(null)
+            try { await tryDemo() } catch (failure) { setError(failure) } finally { setBusy(false) }
+          }}>Try demo <ArrowRight size={17} /></button>
+          <small>Explore sample reports, health trends and AI chat. No sign-up needed.</small>
+        </div>}
         <div className="auth-options">
           {mode === 'login' ? <>
             <button className="text-button" disabled={busy} onClick={() => changeMode('register')}>Create an account</button>
@@ -101,6 +108,13 @@ export function Settings() {
       if (method === 'POST') setProfileId(result.id)
     } catch (failure) { setError(failure) } finally { setBusy(false) }
   }
+  if (account.demo) return <>
+    <PageHeading title="Demo account">Explore the sample history and ask questions about its reports.</PageHeading>
+    <section className="panel section"><h2>Your demo session</h2>
+      <p>Sample reports are read-only. Your conversations are separate from other visitors and are removed when you exit or after 24 hours.</p>
+      <ErrorMessage error={error}/><button className="button secondary" onClick={() => signOut().catch(setError)}>Exit demo</button>
+    </section>
+  </>
   return <>
     <PageHeading title="Settings">Manage your session and find your privacy controls.</PageHeading>
     <section className="panel section"><h2>Patient profiles</h2>

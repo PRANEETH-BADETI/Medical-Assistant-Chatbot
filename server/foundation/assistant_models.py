@@ -80,6 +80,9 @@ class Conversation(Base):
     created_at: Mapped[int] = mapped_column(BigInteger)
     patient_id: Mapped[UUID | None] = mapped_column(ForeignKey("vitaai_patient_profiles.id", ondelete="CASCADE"), index=True)
     next_sequence: Mapped[int] = mapped_column(Integer, default=1)
+    demo_session_digest: Mapped[str | None] = mapped_column(
+        ForeignKey("vitaai_browser_sessions.digest", ondelete="CASCADE"), index=True
+    )
 
 
 class ConversationMessage(Base):
