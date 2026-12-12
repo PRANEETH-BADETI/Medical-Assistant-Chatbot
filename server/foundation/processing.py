@@ -156,7 +156,7 @@ def process_job(sessions: sessionmaker, storage: Storage, job_id: UUID, *, embed
         finish(sessions, job_id, attempt, result, None, semantic)
 
 
-def jobs_to_dispatch(sessions: sessionmaker) -> list[UUID]:
+def jobs_to_dispatch(sessions: sessionmaker, limit: int = 50) -> list[UUID]:
     now = int(time())
     with sessions.begin() as db:
         jobs = db.scalars(
@@ -170,7 +170,7 @@ def jobs_to_dispatch(sessions: sessionmaker) -> list[UUID]:
                 ProcessingJob.dispatch_after <= now,
             )
             .order_by(ProcessingJob.dispatch_after, ProcessingJob.id)
-            .limit(50)
+            .limit(limit)
             .with_for_update(of=ProcessingJob, skip_locked=True)
         ).all()
         for job in jobs:

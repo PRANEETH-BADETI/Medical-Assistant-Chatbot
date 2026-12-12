@@ -1,5 +1,8 @@
 # Deploy the educational demo
 
+For the card-free portfolio deployment, follow [Render Free deployment](RENDER.md).
+The VPS instructions below retain the separate Celery runtime.
+
 Recommended first deployment: one Linux x86-64 VPS with Docker Compose, plus Supabase database/private storage, Brevo and Gemini. Approximately 2 vCPU / 4 GB RAM is a starting sizing suggestion, not a measured capacity guarantee. Compare current monthly price, region, backups and static IPv4 costs before purchasing. Nothing was provisioned or published by this change.
 
 Caddy serves React over HTTPS and forwards `/api/*` to FastAPI on the private Docker network. The server also runs a Celery worker, scheduler, Redis job broker and uses Google embeddings. The local embedding service is optional. Supabase does not host those processes. Redis is needed for jobs even without caching. Pinecone is unnecessary for the existing pgvector index.

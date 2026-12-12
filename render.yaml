@@ -1,0 +1,74 @@
+# Demo-only single web instance. All declared resources explicitly use Free.
+services:
+  - type: keyvalue
+    name: vitaai-rate-limits
+    region: singapore
+    plan: free
+    ipAllowList: []
+    maxmemoryPolicy: noeviction
+  - type: web
+    name: vitaai-demo
+    runtime: docker
+    region: singapore
+    plan: free
+    branch: vitaai-v2
+    dockerfilePath: ./Dockerfile.render
+    dockerContext: .
+    healthCheckPath: /api/ready
+    autoDeployTrigger: checksPass
+    envVars:
+      - key: REDIS_URL
+        fromService:
+          type: keyvalue
+          name: vitaai-rate-limits
+          property: connectionString
+      - key: JOB_RUNNER
+        value: embedded
+      - key: STORAGE_ROOT
+        value: /var/lib/vitaai
+      - key: STORAGE_BACKEND
+        value: supabase
+      - key: VITAAI_DB_SCHEMA
+        value: vitaai
+      - key: AI_PROVIDER
+        value: gemini
+      - key: AI_AGENT_ENABLED
+        value: "1"
+      - key: AI_SYNTHETIC_STAGING
+        value: "1"
+      - key: AI_SPENDING_CAP_ENABLED
+        value: "0"
+      - key: EMBEDDING_PROVIDER
+        value: gemini
+      - key: SEMANTIC_MODEL
+        value: gemini-embedding-001
+      - key: SEMANTIC_MODEL_REVISION
+        value: 768-retrieval-v1
+      - key: EMAIL_PROVIDER
+        value: brevo
+      - key: BREVO_SANDBOX
+        value: "0"
+      - key: DATABASE_URL
+        sync: false
+      - key: SECRET_KEY
+        sync: false
+      - key: SUPABASE_URL
+        sync: false
+      - key: SUPABASE_STORAGE_BUCKET
+        sync: false
+      - key: SUPABASE_STORAGE_KEY
+        sync: false
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: GEMINI_DOCUMENT_MODEL
+        sync: false
+      - key: GEMINI_CHAT_MODEL
+        sync: false
+      - key: GEMINI_PLANNER_MODEL
+        sync: false
+      - key: GEMINI_SUMMARY_MODEL
+        sync: false
+      - key: BREVO_API_KEY
+        sync: false
+      - key: BREVO_FROM_EMAIL
+        sync: false

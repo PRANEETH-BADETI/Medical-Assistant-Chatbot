@@ -73,7 +73,8 @@ CurrentAccount = Annotated[Account, Depends(current_account)]
 
 
 def select_profile(request, db, account):
-    if request.url.path.startswith(('/auth/', '/profiles')):
+    path = request.url.path.removeprefix(request.scope.get('root_path', ''))
+    if path.startswith(('/auth/', '/profiles')):
         return
     requested = request.headers.get('X-Profile-ID')
     statement = select(PatientProfile.id).where(PatientProfile.account_id == account.id,

@@ -1,5 +1,6 @@
 import logging
 import hashlib
+import os
 from pathlib import Path
 from contextlib import asynccontextmanager
 
@@ -39,9 +40,18 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
-        yield
-        app.state.redis.close()
-        engine.dispose()
+        runner = None
+        if os.getenv("JOB_RUNNER") == "embedded":
+            from .foundation.web_jobs import WebJobRunner
+            runner = WebJobRunner()
+            runner.start()
+        try:
+            yield
+        finally:
+            if runner:
+                runner.stop()
+            app.state.redis.close()
+            engine.dispose()
 
     app = FastAPI(
         title="VitaAI API",
@@ -91,7 +101,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             logger.error("Unhandled API error (%s), sqlstate=%s", type(error).__name__,
                          getattr(getattr(error,'orig',None),'pgcode',None))
             response = JSONResponse({"detail": "Internal server error"}, status_code=500)
-        if request.url.path == "/overview" or request.url.path.startswith(("/profiles", "/auth/", "/documents", "/jobs/", "/conversations", "/health-history", "/visit-briefs", "/followups", "/episodes")):
+        path = request.url.path.removeprefix(request.scope.get("root_path", ""))
+        if path == "/overview" or path.startswith(("/profiles", "/auth/", "/documents", "/jobs/", "/conversations", "/health-history", "/visit-briefs", "/followups", "/episodes")):
             response.headers["Cache-Control"] = "private, no-store"
         return response
 

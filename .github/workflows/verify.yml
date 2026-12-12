@@ -68,3 +68,10 @@ jobs:
         run: |
           npm ci --no-audit --no-fund
           npm run build
+      - name: Build single-service demo image
+        run: docker build -f Dockerfile.render -t vitaai-render-check .
+      - name: Verify embedded upload processing without external services
+        run: >-
+          docker run --rm --network none --memory 512m --memory-swap 512m
+          --mount type=bind,source=${{ github.workspace }}/server/tests,target=/checks,readonly
+          -e PYTHONPATH=/app vitaai-render-check python /checks/smoke_render.py

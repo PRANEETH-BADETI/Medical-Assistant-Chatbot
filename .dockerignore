@@ -3,6 +3,7 @@
 !server/
 !server/__init__.py
 !server/main.py
+!server/hosted.py
 !server/celery_app.py
 !server/foundation/
 !server/foundation/*.py
@@ -12,3 +13,12 @@
 !server/migrations/versions/*.py
 !server/requirements.txt
 !server/requirements-worker.txt
+!client/
+!client/package.json
+!client/package-lock.json
+!client/index.html
+!client/vite.config.js
+!client/src/
+!client/src/**
+!client/public/
+!client/public/vitaai.png

@@ -46,7 +46,7 @@ class Settings:
             redis_url=os.getenv("REDIS_URL", "redis://127.0.0.1:6379/0"),
             secret_key=secret,
             storage_root=Path(os.getenv("STORAGE_ROOT", "var/vitaai")),
-            allowed_origin=os.getenv("CLIENT_ORIGIN", "http://localhost:5173"),
+            allowed_origin=os.getenv("CLIENT_ORIGIN", os.getenv("RENDER_EXTERNAL_URL", "http://localhost:5173")),
             smtp_host=os.getenv("SMTP_HOST", "127.0.0.1"),
             smtp_port=int(os.getenv("SMTP_PORT", "1025")),
             mail_from=os.getenv("MAIL_FROM", "vitaai@example.test"),
