@@ -154,6 +154,79 @@ def test_count_validator_preserves_verified_scientific_units_and_rejects_wrong_e
  with pytest.raises(SelectionError):source_count_units('Platelets are 113 x10^3/uL.',[evidence])
 
 
+def test_count_words_accept_adjacent_report_units_even_with_mixed_citations():
+ from uuid import uuid4
+ from server.foundation.health_agent import source_count_units
+ from server.foundation.retrieval import Evidence
+ from server.foundation.answering import SelectionError
+ report=Evidence(uuid4(),'document','Fixture','Platelets 112 10^3/uL\nEarlier platelets 61 10*3/uL',document_id=uuid4())
+ unrelated=Evidence(uuid4(),'lab','Fixture','Hemoglobin 12.7 g/dL',document_id=uuid4(),lab={'name':'Hemoglobin','value':'12.7','unit':'g/dL'})
+ for value in ('112','61'):
+  text=f'Platelets were {value} thousand per microliter.'
+  assert source_count_units(text,[report,unrelated])==text
+ assert source_count_units('Platelets were 112,000 per microliter.',[report,unrelated])=='Platelets were 112,000 per microliter.'
+ from server.foundation.health_agent import number_keys,source_number_keys
+ assert number_keys('112,000')<=source_number_keys([report])
+ for text in ('Platelets were 113 thousand per microliter.','Platelets were 112 million per microliter.'):
+  with pytest.raises(SelectionError):source_count_units(text,[report,unrelated])
+ # A value elsewhere in the passage must not borrow another result's unit.
+ wrong=Evidence(uuid4(),'document','Fixture','Platelets 112 /uL\nWBC 61 10^3/uL',document_id=uuid4())
+ with pytest.raises(SelectionError):source_count_units('Platelets were 112 thousand per microliter.',[wrong])
+ corrected=Evidence(uuid4(),'lab','Fixture','Platelets 112 10^3/uL',document_id=uuid4(),lab={'name':'Platelets','value':'113','unit':'10^3/uL'},corrected=True)
+ with pytest.raises(SelectionError):source_count_units('Platelets were 112,000 per microliter.',[corrected])
+ assert number_keys('112,000')-source_number_keys([corrected])
+
+
+def test_cloud_summary_supplies_structured_latest_results(client):
+ api,codes=client;owner=signup(api,codes,FIRST_EMAIL);chat=conversation(api,owner)
+ seed_document(api,FIRST_EMAIL)
+ class Model:
+  model='synthetic-cloud'
+  def generate(self,instruction,parts,shape):
+   data=json.loads(parts[0]['text'])
+   if shape is Decision:
+    return Decision(calls=[{'name':'get_patient_summary','query':''}],subquestions=['recent reports'])
+   source=next(s for s in data['sources'] if s['kind']=='lab')
+   assert source['lab']['value']=='01.20'
+   return AgentAnswer(paragraphs=[{'text':'The report records 01.20 mg/dL.','sources':[source['id']]}])
+ api.app.state.settings=replace(api.app.state.settings,agent_enabled=True)
+ api.app.state.explainer=Model()
+ result=ask(api,chat,owner,'How are my recent reports?')
+ assert result['status']=='generated' and result['citations'][0]['kind']=='lab'
+
+
+def test_record_anchor_date_is_context_but_not_an_allowed_measurement():
+ from server.foundation.health_agent import patient_number_keys,number_keys
+ assert patient_number_keys('Compared with December 2026, the test is older.','2026-12-06')==set()
+ assert patient_number_keys('The records run through 2026-12-06.','2026-12-06')==set()
+ assert patient_number_keys('The level was 2026 mg/dL.','2026-12-06')==number_keys('2026')
+ assert patient_number_keys('December 2025','2026-12-06')==number_keys('2025')
+
+
+@pytest.mark.parametrize('correct,status',[(True,'generated'),(False,'invalid_evidence')])
+def test_bad_count_units_receive_one_rewrite_and_still_require_validation(client,correct,status):
+ from uuid import UUID
+ from sqlalchemy import select
+ from server.foundation.models import DocumentPage,LabResult
+ from server.foundation.extraction import lab_values
+ api,codes=client;owner=signup(api,codes,FIRST_EMAIL);chat=conversation(api,owner)
+ doc=seed_document(api,FIRST_EMAIL)
+ with api.app.state.sessions.begin() as db:
+  row=db.scalar(select(LabResult).join(DocumentPage).where(DocumentPage.document_id==UUID(doc)))
+  row.extracted=lab_values('Platelets','112','10^3/uL','150 - 450');row.source_text='Platelets 112 10^3/uL'
+ class Model:
+  model='synthetic-cloud';answers=0
+  def generate(self,instruction,parts,shape):
+   if shape is Decision:return Decision(calls=[{'name':'get_latest_results','query':'Platelets'}],subquestions=['count'])
+   assert shape is AgentAnswer;self.answers+=1
+   data=json.loads(parts[0]['text'])
+   if self.answers==2:assert 'previous_draft' in data and 'validation_feedback' in data
+   value='112 thousand' if correct and self.answers==2 else '112 million'
+   return AgentAnswer(paragraphs=[{'text':f'Platelets were {value} per microliter.','sources':[data['sources'][0]['id']]}])
+ model=Model();api.app.state.settings=replace(api.app.state.settings,agent_enabled=True);api.app.state.explainer=model
+ assert ask(api,chat,owner,'Explain my platelets')['status']==status and model.answers==2
+
+
 @pytest.mark.parametrize('correct,status',[(True,'generated'),(False,'invalid_evidence')])
 def test_citation_only_repair_is_bounded_keeps_text_and_revalidates(client,correct,status):
  from uuid import UUID
