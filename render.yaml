@@ -11,7 +11,7 @@ services:
     runtime: docker
     region: singapore
     plan: free
-    branch: vitaai-v2
+    branch: main
     dockerfilePath: ./Dockerfile.render
     dockerContext: .
     healthCheckPath: /api/ready

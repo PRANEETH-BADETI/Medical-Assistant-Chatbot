@@ -2,9 +2,9 @@ name: Verify VitaAI
 
 on:
   push:
-    branches: [vitaai-v2]
+    branches: [main, vitaai-v2]
   pull_request:
-    branches: [vitaai-v2]
+    branches: [main, vitaai-v2]
   workflow_dispatch:
 
 permissions:

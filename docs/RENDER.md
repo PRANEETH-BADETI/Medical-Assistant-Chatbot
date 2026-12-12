@@ -17,7 +17,7 @@ See [Render Free](https://render.com/docs/free).
 1. Sign in to Render using GitHub. Select **New → Blueprint** and connect
    `PRANEETH-BADETI/Medical-Assistant-Chatbot`. If missing, grant the Render GitHub
    app access to this repository only.
-2. Select branch **vitaai-v2**, Blueprint path **render.yaml**, and name the
+2. After merging the reviewed `vitaai-v2` pull request into `main`, select branch **main**, Blueprint path **render.yaml**, and name the
    Blueprint `vitaai`. Keep the repository root as the build context.
 3. The preview must list exactly `vitaai-demo` (Free web service) and
    `vitaai-rate-limits` (Free Key Value), both Singapore. No paid workers,
@@ -76,13 +76,16 @@ using the embedded runner. The local Compose runtime remains available unchanged
 
 ## CI/CD
 
-The Blueprint selects `autoDeployTrigger: checksPass`. Pushes to `vitaai-v2` run
-GitHub Actions; Render deploys after successful checks. The workflow tests the
+The Blueprint tracks `main` and selects `autoDeployTrigger: checksPass`. Pull requests
+targeting `main` and pushes to `main` or `vitaai-v2` run GitHub Actions. Merge the
+reviewed feature branch into `main`; Render deploys that main commit after its checks pass. The workflow tests the
 backend, builds the frontend and Render image, and performs offline synthetic
 uploads in a 512 MB container. Initial Blueprint creation also runs its first
 build. See [Render's CI integration](https://render.com/docs/deploys#integrating-with-ci).
 
-Do not switch the service to `main`. Runtime keys belong in Render environment
+Production deployments use `main`; feature-branch pushes do not deploy. If an
+existing Render Blueprint was created from `vitaai-v2`, update its linked branch
+and the web service branch to `main` after merging. Runtime keys belong in Render environment
 settings. They are not needed in GitHub Actions and must not be added to Git.
 
 ## Runtime trade-offs and troubleshooting
