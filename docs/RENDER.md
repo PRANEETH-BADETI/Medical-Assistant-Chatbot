@@ -76,6 +76,8 @@ using the embedded runner. The local Compose runtime remains available unchanged
 
 ## CI/CD
 
+See [the CI/CD walkthrough](CI_CD.md) for the checks, keys and cloud-verification steps.
+
 The Blueprint tracks `main` and selects `autoDeployTrigger: checksPass`. Pull requests
 targeting `main` and pushes to `main` or `vitaai-v2` run GitHub Actions. Merge the
 reviewed feature branch into `main`; Render deploys that main commit after its checks pass. The workflow tests the
